@@ -1,0 +1,33 @@
+# Working data and run outputs never enter the repo (raw Binance data is not redistributed)
+/data/
+/runs/
+
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+
+# Tool caches
+.ruff_cache/
+.pytest_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+.cache/
+
+# Editor, OS and local tooling files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+.claude/
