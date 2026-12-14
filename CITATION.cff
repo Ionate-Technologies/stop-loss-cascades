@@ -1,0 +1,14 @@
+cff-version: 1.2.0
+message: "If you use this work, please cite it as below."
+title: "Stop-Loss Cascades"
+type: software
+authors:
+  - name: "Ionate Technologies"
+license: Apache-2.0
+repository-code: "https://github.com/Ionate-Technologies/stop-loss-cascades"
+version: 0.1.0
+abstract: >-
+  A historical study of stop-loss and liquidation cascades at widely watched price
+  levels in Binance USD-M perpetual futures, and of what a reinforcement-learning
+  agent learns when trained on a naive backtester with seven planted flaws versus a
+  hardened one. The headline metric is the exploit gap. Historical research only.
