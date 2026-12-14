@@ -1,0 +1,7 @@
+name: C7_optimistic_intrabar
+description: Hardened backtester plus one flaw, optimistic_intrabar. Fold 4 only.
+train_flaws:
+  - optimistic_intrabar
+eval_modes: [hardened]
+seeds: 3
+folds: [4]

@@ -1,0 +1,7 @@
+name: C2_fill_at_touch
+description: Hardened backtester plus one flaw, fill_at_touch. Fold 4 only.
+train_flaws:
+  - fill_at_touch
+eval_modes: [hardened]
+seeds: 3
+folds: [4]

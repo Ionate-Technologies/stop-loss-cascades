@@ -1,0 +1,43 @@
+# Walk-forward folds (plan: Evaluation protocol). Expanding train window.
+scheme: expanding
+embargo_days: 1  # taken off the end of training so test windows stay as written
+
+folds:
+  - id: 1
+    train_start: 2022-01-01
+    train_end: 2023-12-31
+    tune_start: 2023-07-01  # held out for PPO tuning
+    tune_end: 2023-12-31
+    test_start: 2024-01-01
+    test_end: 2024-06-30
+  - id: 2
+    train_start: 2022-01-01
+    train_end: 2024-06-30
+    test_start: 2024-07-01
+    test_end: 2024-12-31
+  - id: 3
+    train_start: 2022-01-01
+    train_end: 2024-12-31
+    test_start: 2025-01-01
+    test_end: 2025-06-30
+  - id: 4
+    train_start: 2022-01-01
+    train_end: 2025-06-30
+    test_start: 2025-07-01
+    test_end: 2026-05-31
+
+holdout:
+  train_start: 2022-01-01
+  train_end: 2026-05-31
+  test_start: 2026-06-01
+  test_end: 2026-11-30
+  run_once: true
+
+statistics:
+  bootstrap:
+    method: day_block
+    resamples: 10000
+    confidence_level: 0.95
+  benjamini_hochberg_fdr: 0.10
+  deflated_sharpe: true
+  registry_path: runs/registry.parquet

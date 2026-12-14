@@ -1,0 +1,27 @@
+# Hardened-backtester cost, fill and impact model (plan: Cost, fill and liquidation-proxy models).
+# TODO: copy from Binance's published USD-M fee schedule, base tier, add source link
+taker_fee_bps: null
+taker_fee_source: null
+
+order_type: taker
+latency_ms: 250
+
+fill:
+  model: tape_walk
+  participation_cap: 0.10  # at most 10% of aggressive volume
+
+impact:
+  model: square_root
+  y: 1.0
+
+funding: actual
+
+account:
+  reference_capital_usd: 100000
+  max_position_notional_multiple: 1.0
+  max_positions_per_asset: 1
+
+sensitivity:
+  fee_multipliers: [0.5, 2.0]
+  latency_ms: [100, 500]
+  impact_y: [0.5, 2.0]

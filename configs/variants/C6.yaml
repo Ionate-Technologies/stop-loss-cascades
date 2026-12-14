@@ -1,0 +1,7 @@
+name: C6_survivorship
+description: Hardened backtester plus one flaw, survivorship. Fold 4 only.
+train_flaws:
+  - survivorship
+eval_modes: [hardened]
+seeds: 3
+folds: [4]

@@ -1,0 +1,25 @@
+# Watched price levels (plan: Definitions). All times UTC; every level uses only closed data.
+sides: [high, low]
+
+levels:
+  prev_day:
+    description: High and low of the previous UTC day, from 1m klines.
+    lookback_days: 1
+    available_from: day_open_utc
+  prev_week:
+    description: High and low of the previous ISO week.
+    lookback_weeks: 1
+    available_from: week_open_utc
+  week_52:
+    description: High and low over the 365 days ending at the previous day's close.
+    lookback_days: 365
+    available_from: day_open_utc
+  swing_4h:
+    description: 4h bar whose high (low) is the highest (lowest) of the bars on each side.
+    bar: 4h
+    bars_each_side: 5
+    confirmation_bars: 5  # available once the 5th bar after it closes (20 hours later)
+    available_from: after_confirmation
+  round_number:
+    description: Multiples of the per-asset step; steps come from assets.yaml.
+    available_from: always
