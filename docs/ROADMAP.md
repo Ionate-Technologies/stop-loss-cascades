@@ -1,0 +1,151 @@
+# Roadmap
+
+Eight stages, run in order. Each stage ends when its acceptance criteria are ticked. A stage with a gate decides what happens next. Solo project at about 20 hours a week, seven weeks from 15 December 2026. Hard deadline: public release by 31 January 2027.
+
+## Timeline
+
+| Week | Dates | Stages | Milestone |
+| --- | --- | --- | --- |
+| 1 | 15 - 21 Dec 2026 | 0, 1 | Data and level table built for all four assets |
+| 2 | 22 - 28 Dec 2026 | 2 | Event study results; framing gate decided |
+| 3 | 29 Dec 2026 - 4 Jan 2027 | 3 | Hardened and naive backtesters, all seven tests passing |
+| 4 | 5 - 11 Jan 2027 | 4 | RQ2 results; CascadeEnv ready |
+| 5 | 12 - 18 Jan 2027 | 5 | 61 RL runs complete; exploit gap measured |
+| 6 | 19 - 25 Jan 2027 | 6, 7 | Holdout run once; write-up drafted |
+| 7 | 26 - 31 Jan 2027 | 7 | Repo and dataset public; video and posts ready for review |
+
+**Buffer rule.** A stage that runs over takes time from Stage 7's video first, then from the C1-C7 ablations (cut to 1 seed). The holdout run and the write-up are never cut.
+
+## Stage 0: Setup (15-16 Dec 2026)
+
+Goal: repo, cloud and data access ready.
+
+- [x] Repository scaffold: uv, ruff, pytest, pre-commit, GitHub Actions, licences
+- [ ] S3 prefix and a CPU EC2 instance for data work, using an IAM role, not keys in the repo
+- [ ] Private Hugging Face dataset repo
+- [ ] `configs/costs.yaml` written, with the taker fee copied from Binance's published USD-M fee schedule and the source link saved beside it
+- [ ] Download scripts for aggTrades, klines, metrics and liquidationSnapshot from data.binance.vision, plus funding from the REST API, all with checksum verification
+
+Acceptance criteria:
+
+- [ ] CI is green on an empty test suite
+- [ ] One day of BTCUSDT aggTrades downloaded, checksum-verified and read back
+- [ ] `docs/decisions.md` holds the Decisions table
+
+## Stage 1: Data pipeline and levels (17-21 Dec 2026)
+
+Goal: clean, queryable trades and a level table for all four assets.
+
+- [ ] Download the full window for all four assets (klines from Jan 2021)
+- [ ] Convert to Parquet partitioned by symbol/date, with timestamps in UTC milliseconds
+- [ ] Run data-quality checks: gaps over 60 seconds, duplicate trade IDs, prices beyond 20% of the 1-minute median, and missing days
+- [ ] Build the level table: every level from the definitions, each with an `available_from` timestamp
+- [ ] Build the 1-second aggregate table (aggressive buy and sell volume, last price), joined with open interest and funding
+
+Acceptance criteria:
+
+- [ ] Data-quality report committed; any day failing a check is listed and excluded
+- [ ] Level lookahead test passes: levels are identical when computed on data truncated at each timestamp
+- [ ] Manifest with file hashes and row counts written to S3
+
+## Stage 2: Event study and proxy validation (22-28 Dec 2026)
+
+Goal: answer RQ1 and RQ4, and validate the liquidation proxy.
+
+- [ ] Detect break events using the definitions; write the event table
+- [ ] Draw matched control moments for each event
+- [ ] Compute the outcome measures for events and controls at 5, 15, 60 and 240 minutes
+- [ ] Compare events against controls per asset, level type and direction, with bootstrap CIs and the Benjamini-Hochberg correction
+- [ ] Run the fixed-rule trade on the hardened cost model (a first version of the fill model is enough; Stage 3 finishes it)
+- [ ] Validate the liquidation proxy against snapshots for Jan 2022 - Mar 2024
+
+Acceptance criteria:
+
+- [ ] Event table has at least 300 events per asset (fewer means the definitions are too strict: widen the de-duplication rules once and record that in `docs/decisions.md`)
+- [ ] RQ1 and RQ4 results tables and plots committed in `reports/stage2/`
+- [ ] Proxy validation rho reported, and the H2 input chosen by the rule (rho >= 0.5 uses the proxy; otherwise the open-interest drop alone)
+
+Gate (28 Dec 2026, end of week 2). If the RQ1 pass criterion is met, the write-up's framing is "a real microstructure effect, and what agents learn from it." If it is not met, the framing is "how backtesters manufacture alpha." Stage 4 then shrinks to one day (the classifier check only), and Stages 3 and 5 go ahead unchanged.
+
+## Stage 3: Backtester (29 Dec 2026 - 4 Jan 2027)
+
+Goal: one engine with seven flaw flags and complete tests.
+
+- [ ] Implement the event-driven engine on the 1-second and trade tables
+- [ ] Implement the tape-walk fill, impact add-on, fees, funding and latency
+- [ ] Implement the seven flaw flags exactly as specified
+- [ ] Write the seven proof tests, using synthetic tapes in `tests/fixtures/`
+- [ ] Re-run the Stage 2 fixed rule on the final engine; it must match Stage 2 within 5%, or the difference is explained
+
+Acceptance criteria:
+
+- [ ] All seven flaw tests pass in hardened mode and fail in their flaw mode
+- [ ] Cost sensitivity runs (fees, latency, Y) complete for the fixed rule
+- [ ] Engine speed: one fold of events for one asset replays in under 10 minutes on the EC2 instance
+
+## Stage 4: Supervised predictability (5-11 Jan 2027)
+
+Goal: answer RQ2 and build the features the RL observation reuses.
+
+- [ ] Build the feature table at each break time, using only data before the break plus 250 ms latency
+- [ ] Train logistic regression and LightGBM per fold on the cascade-vs-reversal labels, plus the volatility-and-time-only comparison model
+- [ ] Report AUC, Brier score and reliability per fold; SHAP feature importance for LightGBM
+- [ ] Run the thresholded classifier as a trading baseline on the hardened backtester
+- [ ] Build CascadeEnv and an episode cache: per-event arrays precomputed so the environment steps fast
+
+Acceptance criteria:
+
+- [ ] RQ2 table and plots committed in `reports/stage4/`
+- [ ] Feature-leakage test passes: features are unchanged when all data after the break is deleted
+- [ ] CascadeEnv passes Gymnasium's `check_env` and runs at least 3,000 steps a second on one core
+
+Gate. If RQ1 failed at the Stage 2 gate, the supervised steps are cut to the classifier check (AUC only), and the CascadeEnv step still happens.
+
+## Stage 5: RL experiments (12-18 Jan 2027)
+
+Goal: answer RQ3.
+
+- [ ] Tune PPO on the fold 1 validation period, within the 20-configuration budget, using variant B; freeze the configuration
+- [ ] Train variants A and B: 5 seeds x 4 folds each, 40 runs
+- [ ] Train ablations C1-C7: 3 seeds on fold 4, 21 runs
+- [ ] Evaluate every policy on the hardened backtester; evaluate variant A on the naive backtester too
+- [ ] Compute the exploit gap and per-flaw attribution; compare the policies against all baselines
+- [ ] Record behaviour: action frequencies, holding times and P&L by level type, to explain how each flaw was exploited
+
+Compute: 61 runs of 5 million steps on one 16-vCPU compute-optimised EC2 instance, run in parallel. The instance is stopped after each batch.
+
+Acceptance criteria:
+
+- [ ] All 61 runs logged in `runs/registry.parquet`, with config, seed, fold and git commit
+- [ ] Exploit-gap table with CIs and per-flaw attribution committed in `reports/stage5/`
+- [ ] At least one replayed episode per flaw showing the exploit, saved as a plot for the write-up
+
+## Stage 6: Holdout and analysis (19-21 Jan 2027)
+
+Goal: final, untouched numbers.
+
+- [ ] Freeze code and configs; tag the release candidate
+- [ ] Retrain the final classifier and variants A and B (5 seeds) on Jan 2022 - May 2026
+- [ ] Run the holdout once, on Jun - Nov 2026, and report every result as it comes out
+- [ ] Run the robustness splits and the Deflated Sharpe Ratio
+
+Acceptance criteria:
+
+- [ ] Holdout results committed unedited in `reports/holdout/`, with the run's commit hash
+- [ ] Robustness tables complete
+
+## Stage 7: Write-up, release and video (22-31 Jan 2027)
+
+Goal: public release.
+
+- [ ] Write the case study: question, data, definitions, results for RQ1-RQ4, the exploit gap, limits, and how to reproduce
+- [ ] Publish the Hugging Face dataset (event table, level table, results, run registry) under CC BY 4.0, with a dataset card
+- [ ] Make the repo public: README with reproduction steps, the research-only notice and licence files
+- [ ] Record and edit the YouTube video: hypothesis, one cascade replayed step by step, the exploit-gap result, takeaways
+- [ ] Draft the X and LinkedIn posts; publishing happens only after review
+
+Acceptance criteria:
+
+- [ ] A fresh clone reproduces the Stage 2 tables from the scripts
+- [ ] The write-up reports every RQ, pass or fail
+- [ ] Release checklist complete (see [release-checklist.md](release-checklist.md)): licences, dataset card, notice, no current levels or signals

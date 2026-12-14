@@ -1,0 +1,57 @@
+# Decisions
+
+Any change to a fixed decision or fixed parameter is logged in the change log below with its date and reason.
+
+## Fixed decisions
+
+| Area | Decision | Reason |
+| --- | --- | --- |
+| Purpose | Historical research only; no live or paper trading | Avoids capital risk and signal-publishing concerns |
+| Team | Solo, about 20 hours a week | Fits a 7-week plan |
+| Data budget | Free data only (Binance public archive and REST API) | Phase 1 does not need paid L2 data |
+| Liquidations | Proxy built from trades and open interest, validated against Binance liquidation snapshots for Jan 2022 - Mar 2024 | Free liquidation archive stops after March 2024 |
+| Order book | Not used; slippage modelled from trades | No free L2 history |
+| Assets | BTCUSDT, ETHUSDT, SOLUSDT, AVAXUSDT perpetuals | Two deep markets, one mid, one thinner for RQ4 |
+| Window | 1 Jan 2022 - 30 Nov 2026; holdout 1 Jun - 30 Nov 2026 | Covers the 2022 crash, the 2023 range and the 2024-25 trend |
+| RL stack | Stable-Baselines3 PPO on a Gymnasium environment | Standard, well-tested baseline |
+| Compute | AWS EC2 for data processing, backtests and RL runs | Ionate's AWS setup and Activate credits |
+| Storage | S3 for working data; Hugging Face for released assets | Private while working, public at release |
+| Repo | stop-loss-cascades | n/a |
+| Licences | Code Apache-2.0; datasets, results and write-up CC BY 4.0 | Ionate's open-source convention |
+| Release | Case study + repo + YouTube video; no paper submission | Matches noisefloor's format |
+
+## Fixed parameters
+
+| Group | Parameters | Config file |
+| --- | --- | --- |
+| Assets and survivorship universe | The four perpetuals; the 20 largest USD-M perpetuals by volume on 1 Jan 2022, including delisted (supplementary, RQ3 only) | `configs/assets.yaml` |
+| Levels | PDH/PDL, PWH/PWL, 52-week high/low, swing high/low (4h bar, 5 bars each side), round numbers (1,000 BTC, 100 ETH, 10 SOL, 1 AVAX); each level has an `available_from` timestamp | `configs/levels.yaml` |
+| Event rules | Break at 0.05% beyond the level after price traded on the other side within 60 minutes; one event per level per day; 30-minute cooldown; levels within 0.1% merge | `configs/events.yaml` |
+| Horizons | Primary 60 minutes; sensitivity 5, 15 and 240 minutes | `configs/events.yaml` |
+| Labels | Cascade: C >= 1.0 sigma and price still beyond the level at the horizon. Reversal: price back through the level within 15 minutes and C < 0.5 sigma. Everything else is ambiguous | `configs/events.yaml` |
+| Controls | Up to 5 per event: same asset, hour of day and sigma tercile; same-size 60-minute price move; no level within 0.5% | `configs/events.yaml` |
+| Hardened backtester | $100,000 reference notional, maximum position 1x, one position per asset; taker fees (base tier, set in Stage 0); 250 ms latency; tape-walk fill with 10% participation cap; square-root impact with Y = 1.0; actual funding | `configs/costs.yaml` |
+| Cost sensitivities | Fee x 0.5 and x 2; latency 100 and 500 ms; Y = 0.5 and 2.0 | `configs/costs.yaml` |
+| Seven flaw flags | `lookahead_levels`, `fill_at_touch`, `no_size_slippage`, `no_costs`, `bar_close_exec`, `survivorship`, `optimistic_intrabar`; naive = all on, hardened = all off | `configs/variants/*.yaml` |
+| Liquidation proxy | Peak 1-second aggressive-volume z-score (24-hour baseline) in the 60 seconds after the break, counted only if open interest fell over the 5-minute interval; validated by Spearman rho against snapshots; rho >= 0.5 uses the proxy, otherwise the open-interest drop alone | `configs/events.yaml` |
+| RL environment | One break event per episode, 60 minutes in 15-second steps (240 steps); 25-value observation; discrete target position (flat, short 50%, short 100%, long 50%, long 100%); reward is the per-step equity change in bp minus 0.5 x drawdown increase | `configs/ppo.yaml` |
+| PPO hyperparameters | MLP 2 x 256; learning rate 3e-4; n_steps 2,048; batch size 256; gamma 0.99; GAE lambda 0.95; entropy coefficient 0.01; 5 million steps per run; 20 tuning configurations on the validation part of fold 1 only, then frozen | `configs/ppo.yaml` |
+| Training variants | A: naive (5 seeds, 4 folds); B: hardened (5 seeds, 4 folds); C1-C7: hardened plus one flaw (3 seeds, fold 4 only) | `configs/variants/*.yaml` |
+| Folds | Expanding window, 1-day embargo. Fold 1: train Jan 2022 - Dec 2023, test Jan - Jun 2024. Fold 2: to Jun 2024, test Jul - Dec 2024. Fold 3: to Dec 2024, test Jan - Jun 2025. Fold 4: to Jun 2025, test Jul 2025 - May 2026. Holdout: train Jan 2022 - May 2026, test Jun - Nov 2026, run once | `configs/folds.yaml` |
+| Statistics | 95% day-block bootstrap CIs (10,000 resamples); Benjamini-Hochberg at 10% across the asset x level type x direction grid; run registry and Deflated Sharpe Ratio | `configs/folds.yaml` |
+
+## Change log
+
+The entries dated 2026-12-14 are interpretations made while setting up the repository, where the plan was ambiguous or silent.
+
+| Date | Decision | Change | Reason |
+| --- | --- | --- | --- |
+| 2026-12-14 | RL observation size | Fixed at 25 values. Asset identity is not an input. | The plan says "about 30", but its enumerated list sums to 25. |
+| 2026-12-14 | Level-type slots in the observation | Multi-hot rather than one-hot. | A merged event carries every level type involved. |
+| 2026-12-14 | Survivorship universe | The 20 largest USD-M perpetuals by volume on 1 Jan 2022 (including delisted) is left undefined (`null` in `configs/assets.yaml`) until Stage 3. Until then the C6 ablation has no effect on the four main assets. | The list needs the archive file listing, which is built in Stage 3. |
+| 2026-12-14 | Fold 1 tuning | Tuning uses Jul - Dec 2023 as validation; the final fold-1 model refits on Jan 2022 - Dec 2023. | The plan does not say whether the validation period is returned to training. |
+| 2026-12-14 | Embargo | The 1-day embargo is taken off the end of each training window, so test windows stay exactly as written. | The plan does not say which side of the boundary loses the day. |
+| 2026-12-14 | De-duplication | "One event per level per day" uses the UTC calendar day. A level is identified by asset, type, side and price. The 30-minute cooldown therefore only binds across UTC midnight for persistent levels. | The plan does not define the day or the level identity. |
+| 2026-12-14 | Break rule | The "price on the other side within the previous 60 minutes" condition only counts trades at or after the level's `available_from`. | Keeps the rule free of lookahead. |
+| 2026-12-14 | Tooling | Dataframes use polars with pyarrow. PyTorch is pinned to CPU-only wheels. | No GPU is needed for an MLP policy, and CPU wheels avoid multi-gigabyte installs. |
+| 2026-12-14 | Working storage | Private S3 bucket in us-east-2 (same region as the EC2 instances), bucket name supplied via `SLC_S3_BUCKET`. Released datasets go to the Hugging Face dataset repo `Ionate-Technologies/stop-loss-cascades`. | The plan leaves the bucket and region unnamed. Same-region transfer avoids egress cost. |
