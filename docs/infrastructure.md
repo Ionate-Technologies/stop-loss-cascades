@@ -50,9 +50,14 @@ aws s3api put-bucket-lifecycle-configuration --bucket "$SLC_S3_BUCKET" \
 
 Use an IAM instance role on EC2 rather than access keys, and leave the `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` variables unset there. The role needs read and write access to the `stop-loss-cascades/` prefix of the bucket only. Never commit keys.
 
-### Hugging Face dataset repo
+### Hugging Face
 
 ```sh
-# Private until release. Authenticate first with `hf auth login`.
-hf repo create Ionate-Technologies/stop-loss-cascades --repo-type dataset --private
+# Authenticate first with `hf auth login`. Both are private until release.
+
+# Dataset repo for the released event table, level table, results and run registry.
+hf repos create Ionate-Technologies/stop-loss-cascades --repo-type dataset --private
+
+# Storage bucket for staging release artefacts before they are published.
+hf buckets create Ionate-Technologies/stop-loss-cascades --private
 ```
