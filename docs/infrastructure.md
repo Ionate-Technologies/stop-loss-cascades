@@ -4,13 +4,15 @@ Nothing in this repository creates cloud resources. The commands below are run b
 
 | Resource | Use | Notes |
 | --- | --- | --- |
-| S3 prefix `stop-loss-cascades/` | Raw zips, Parquet, event tables, run outputs | Private; lifecycle rule moves raw zips to infrequent access after 30 days |
-| EC2, general-purpose CPU | Downloads, Parquet builds, event study, backtests | Stopped when idle |
+| S3 bucket `ionate-stop-loss-cascades`, prefix `stop-loss-cascades/` | Raw zips, Parquet, event tables, run outputs | Private; lifecycle rule moves raw zips to infrequent access after 30 days |
+| EC2, general-purpose CPU (m7i.xlarge, 100 GB gp3) | Downloads, Parquet builds, event study, backtests | Stopped when idle; no inbound ports, access through Systems Manager |
 | EC2, 16-vCPU compute-optimised | Parallel PPO runs in Stages 5-6 | Started per batch, stopped afterwards |
 | Hugging Face dataset repo `Ionate-Technologies/stop-loss-cascades` | Released datasets and results | Private until release |
 | GitHub repo `Ionate-Technologies/stop-loss-cascades` | Code | Private until release |
 
-The S3 bucket is in us-east-2, the same region as the EC2 instances. Its name is supplied through `SLC_S3_BUCKET` (see `.env.example`). No GPU is needed.
+The S3 bucket is `ionate-stop-loss-cascades` in us-east-2, the same region as the EC2 instances. Code reads its name from `SLC_S3_BUCKET` (see `.env.example`). No GPU is needed.
+
+Day-to-day CLI work uses a project-scoped IAM profile (`AWS_PROFILE=slc`) limited to this bucket and the data instance, not account root credentials.
 
 ## Setup commands (run by hand, not by any script)
 
@@ -18,7 +20,7 @@ The S3 bucket is in us-east-2, the same region as the EC2 instances. Its name is
 
 ```sh
 # Bucket name must be globally unique.
-export SLC_S3_BUCKET=<your-bucket-name>
+export SLC_S3_BUCKET=ionate-stop-loss-cascades
 
 # Create the bucket in us-east-2.
 aws s3api create-bucket --bucket "$SLC_S3_BUCKET" --region us-east-2 \
