@@ -1,0 +1,6 @@
+name: B_hardened
+description: Trained on the hardened backtester, evaluated on hardened.
+train_flaws: []
+eval_modes: [hardened]
+seeds: 5
+folds: [1, 2, 3, 4]

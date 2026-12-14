@@ -1,0 +1,7 @@
+name: C3_no_size_slippage
+description: Hardened backtester plus one flaw, no_size_slippage. Fold 4 only.
+train_flaws:
+  - no_size_slippage
+eval_modes: [hardened]
+seeds: 3
+folds: [4]

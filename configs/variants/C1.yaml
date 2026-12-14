@@ -1,0 +1,7 @@
+name: C1_lookahead_levels
+description: Hardened backtester plus one flaw, lookahead_levels. Fold 4 only.
+train_flaws:
+  - lookahead_levels
+eval_modes: [hardened]
+seeds: 3
+folds: [4]

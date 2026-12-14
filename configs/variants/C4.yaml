@@ -1,0 +1,7 @@
+name: C4_no_costs
+description: Hardened backtester plus one flaw, no_costs. Fold 4 only.
+train_flaws:
+  - no_costs
+eval_modes: [hardened]
+seeds: 3
+folds: [4]

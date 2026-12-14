@@ -1,0 +1,7 @@
+name: C5_bar_close_exec
+description: Hardened backtester plus one flaw, bar_close_exec. Fold 4 only.
+train_flaws:
+  - bar_close_exec
+eval_modes: [hardened]
+seeds: 3
+folds: [4]

@@ -1,0 +1,13 @@
+name: A_naive
+description: Trained on the naive backtester (all seven flaws), evaluated on naive and hardened.
+train_flaws:
+  - lookahead_levels
+  - fill_at_touch
+  - no_size_slippage
+  - no_costs
+  - bar_close_exec
+  - survivorship
+  - optimistic_intrabar
+eval_modes: [naive, hardened]
+seeds: 5
+folds: [1, 2, 3, 4]

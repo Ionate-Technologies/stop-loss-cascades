@@ -1,0 +1,49 @@
+# Assets, data window, datasets and storage (plan: Decisions, Data).
+symbols:
+  - symbol: BTCUSDT
+    round_number_step: 1000
+  - symbol: ETHUSDT
+    round_number_step: 100
+  - symbol: SOLUSDT
+    round_number_step: 10
+  - symbol: AVAXUSDT
+    round_number_step: 1
+
+window:
+  kline_seed_start: 2021-01-01  # seed year for 52-week levels, klines only
+  data_start: 2022-01-01
+  data_end: 2026-11-30
+  development_end: 2026-05-31
+  holdout_start: 2026-06-01
+  holdout_end: 2026-11-30
+
+datasets:
+  agg_trades:
+    source: data.binance.vision
+    path: futures/um
+  klines:
+    source: data.binance.vision
+    path: futures/um
+    interval: 1m
+    start: 2021-01-01
+  metrics:
+    source: data.binance.vision
+    path: futures/um
+  liquidation_snapshot:
+    source: data.binance.vision
+    path: futures/um
+    archive_end: 2024-03-31  # free archive stops here
+    validation_only: true
+  funding:
+    source: binance_rest
+    endpoint: fundingRate  # public endpoint, no API key
+
+# TODO: the 20 largest USD-M perpetuals by volume on 1 Jan 2022, including any delisted since; list to be fixed in Stage 3. Used only by the RQ3 survivorship ablation (C6).
+survivorship_universe: null
+
+storage:
+  s3:
+    region: us-east-2
+    bucket_env: SLC_S3_BUCKET  # bucket name comes from the environment
+    prefix: stop-loss-cascades/
+  hf_dataset_repo: Ionate-Technologies/stop-loss-cascades

@@ -1,0 +1,47 @@
+# Break events, labels, matched controls, liquidation proxy (plan: Definitions, Cost models).
+break_event:
+  threshold_bps: 5  # 0.05% beyond the level
+  prior_side_lookback_min: 60  # price must have traded on the other side within this window
+
+dedup:
+  one_event_per_level_per_day: true
+  cooldown_min: 30
+  merge_distance_bps: 10  # 0.1%; merged levels are tagged with every level type involved
+
+horizons:
+  primary_min: 60
+  sensitivity_min: [5, 15, 240]
+
+sigma:
+  window_min: 60  # realised volatility of 1-minute returns, scaled to 60 minutes
+
+labels:
+  cascade:
+    min_continuation_sigma: 1.0
+    still_beyond_level_at_horizon: true
+  reversal:
+    back_through_level_within_min: 15
+    max_continuation_sigma: 0.5
+  ambiguous: rest  # kept in the event study, excluded from classifier training
+
+matched_controls:
+  max_per_event: 5
+  same_asset: true
+  same_hour_of_day: true
+  same_sigma_tercile: true
+  move_lookback_min: 60  # same move size over this look-back
+  min_level_distance_bps: 50  # no level within 0.5%
+
+liquidation_proxy:
+  bucket_seconds: 1
+  zscore_lookback_hours: 24
+  peak_window_seconds: 60  # after the break
+  require_open_interest_drop: true
+  open_interest_interval_min: 5
+  validation:
+    method: spearman
+    min_rho: 0.5
+    window_min: 5
+    start: 2022-01-01
+    end: 2024-03-31
+    fallback: open_interest_drop
