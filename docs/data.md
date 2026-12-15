@@ -60,6 +60,25 @@ Each versioned table has a manifest recording its file hash, row count and build
 
 `slc download` fetches daily archive files into raw storage, mirroring the archive's own folder layout, and checks each zip against the sha256 Binance publishes beside it. Raw files are never edited: a file that fails its checksum is deleted and fetched again. aggTrades and klines are taken as monthly files; metrics and liquidationSnapshot exist as daily files only. With `--to-s3`, verified files go straight to the raw prefix of the private bucket. Funding history comes from the public `fundingRate` endpoint, which needs no API key. That endpoint answers HTTP 451 to the EC2 instance in us-east-2, so funding is fetched from a machine outside the restricted region and uploaded with the same command. See [scripts/README.md](../scripts/README.md) for the commands.
 
+## What was downloaded
+
+The full window was downloaded on 15 Dec 2026. Every zip matched its published sha256.
+
+| Dataset | Files | Size | Missing from the archive |
+| --- | --- | --- | --- |
+| USD-M aggTrades, monthly, Jan 2022 - Nov 2026 | 236 (59 per asset) | 83.8 GB | None |
+| USD-M klines 1m, monthly, Jan 2021 - Nov 2026 | 284 (71 per asset) | 0.49 GB | None |
+| USD-M metrics, daily, Jan 2022 - Nov 2026 | 7,180 (1,795 per asset) | 83 MB | None |
+| USD-M funding, Jan 2022 - Nov 2026 | 4 (5,385 rows each; SOLUSDT 5,460) | 0.2 MB | None |
+| Coin-margined aggTrades, monthly, Jun 2023 - Oct 2024 | 68 (17 per contract) | 3.7 GB | None |
+| Coin-margined liquidationSnapshot, daily | 1,802 | 2.8 MB | 110 days with no file |
+| Coin-margined metrics, daily | 1,516 | 10 MB | 396 days with no file |
+
+Two gaps affect the proxy validation only:
+
+- **Coin-margined metrics** are absent for all four contracts from early March to early June 2024 (97 to 101 days each), plus a few single days. The proxy needs open interest, so those days drop out of the validation.
+- **Coin-margined snapshots** have no file on scattered days: 6 for BTCUSD_PERP, 4 for ETHUSD_PERP, 23 for SOLUSD_PERP and 77 for AVAXUSD_PERP. TODO(Stage 2): decide whether a day with no file means no liquidations or no data, and state the choice.
+
 ## Data-quality checks
 
 Planned for Stage 1 and summarised in a committed report. Any day failing a check is listed and excluded.
