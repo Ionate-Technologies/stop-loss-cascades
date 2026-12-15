@@ -21,7 +21,8 @@ STUB_COMMANDS = [
     "evaluate",
     "report",
 ]
-ALL_COMMANDS = ["download", *STUB_COMMANDS, "holdout"]
+BUILT_COMMANDS = ["download", "build-parquet", "build-manifest", "quality-report"]
+ALL_COMMANDS = [*BUILT_COMMANDS, *STUB_COMMANDS, "holdout"]
 
 
 def test_help_lists_all_commands():
