@@ -35,7 +35,8 @@ def test_assets(cfg: ProjectConfig) -> None:
     assert w.development_end == date(2026, 5, 31)
     assert (w.holdout_start, w.holdout_end) == (date(2026, 6, 1), date(2026, 11, 30))
     liq = cfg.assets.datasets.liquidation_snapshot
-    assert liq.archive_end == date(2024, 3, 31)
+    assert (liq.start, liq.archive_end) == (date(2023, 6, 25), date(2024, 10, 14))
+    assert liq.path == "futures/cm"
     assert liq.validation_only
     assert cfg.assets.datasets.klines.interval == "1m"
     assert cfg.assets.survivorship_universe is None
@@ -78,7 +79,14 @@ def test_events(cfg: ProjectConfig) -> None:
     assert proxy.bucket_seconds == 1
     assert proxy.peak_window_seconds == 60
     assert proxy.validation.min_rho == 0.5
-    assert proxy.validation.end == date(2024, 3, 31)
+    assert (proxy.validation.start, proxy.validation.end) == (date(2023, 6, 25), date(2024, 10, 14))
+    assert proxy.validation.market == "coin_margined"
+    assert proxy.validation.contracts == {
+        "BTCUSDT": "BTCUSD_PERP",
+        "ETHUSDT": "ETHUSD_PERP",
+        "SOLUSDT": "SOLUSD_PERP",
+        "AVAXUSDT": "AVAXUSD_PERP",
+    }
     assert proxy.validation.fallback == "open_interest_drop"
 
 
