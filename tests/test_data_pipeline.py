@@ -233,7 +233,8 @@ def test_day_qualities_and_report(tmp_path):
         )
     ]
     rows[0]["gaps_over_60s"] = 0  # a clean day
-    stats = quality.day_stats_frame(rows)
+    outside = dict(rows[0], date=date(2023, 12, 31))  # before the window: ignored
+    stats = quality.day_stats_frame([*rows, outside])
     results = quality.day_qualities(stats, {"AAA": (DAY1, DAY2), "BBB": (DAY1, DAY1)})
     assert [(r.symbol, r.day, r.excluded) for r in results] == [
         ("AAA", DAY1, False),
