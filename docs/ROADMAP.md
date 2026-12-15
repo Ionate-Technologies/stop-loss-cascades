@@ -57,7 +57,7 @@ Goal: answer RQ1 and RQ4, and validate the liquidation proxy.
 - [ ] Compute the outcome measures for events and controls at 5, 15, 60 and 240 minutes
 - [ ] Compare events against controls per asset, level type and direction, with bootstrap CIs and the Benjamini-Hochberg correction
 - [ ] Run the fixed-rule trade on the hardened cost model (a first version of the fill model is enough; Stage 3 finishes it)
-- [ ] Validate the liquidation proxy against snapshots for Jan 2022 - Mar 2024
+- [ ] Validate the liquidation proxy against coin-margined snapshots for 25 Jun 2023 - 14 Oct 2024
 
 Acceptance criteria:
 

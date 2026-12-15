@@ -1,12 +1,12 @@
 """Liquidation proxy (PRD Stage 2).
 
-Free liquidation history ends in March 2024, so forced flow is estimated for the
-whole window: aggressive volume in the break direction in 1-second buckets as a
+The free archive has no liquidation history for USD-M futures, so forced flow is
+estimated for the whole window: aggressive volume in the break direction in 1-second buckets as a
 z-score against the previous 24 hours; the open-interest change over the 5-minute
 metrics interval containing the break; proxy = peak 1-second z-score in the 60 seconds
 after the break, counted only when open interest fell. Validated against snapshots
-(Jan 2022 - Mar 2024) by Spearman rho: rho >= 0.5 uses the proxy, otherwise H2 uses
-the open-interest drop alone.
+of the matching coin-margined perpetuals (25 Jun 2023 - 14 Oct 2024) by Spearman
+rho: rho >= 0.5 uses the proxy, otherwise H2 uses the open-interest drop alone.
 """
 
 from __future__ import annotations
@@ -69,7 +69,8 @@ def liquidation_proxy(
 def validate_proxy(proxy_windows: pl.DataFrame, snapshots: pl.LazyFrame) -> ProxyValidation:
     """Spearman-validate the proxy against liquidation-snapshot totals over 5-minute windows.
 
-    Covers Jan 2022 - Mar 2024. The snapshot feed is sampled, so ranks are compared.
+    Covers 25 Jun 2023 - 14 Oct 2024 on the coin-margined validation contracts. The
+    snapshot feed is sampled, so ranks are compared.
     If rho >= 0.5 the result selects ``H2Input.PROXY``; otherwise ``H2Input.OI_DROP``
     and the write-up states the limitation.
     """
