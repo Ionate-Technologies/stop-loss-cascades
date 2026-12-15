@@ -1,15 +1,38 @@
 # Data quality: USD-M study assets, 2022-01-01 to 2026-11-30
 
-Checks per symbol-day on the aggTrades tape: a silence between trades of more than 60 seconds, a repeated trade ID, a price more than 20% from the median of its minute, and a day with no data. A day failing any check is excluded from the study.
+Checks per symbol-day on the aggTrades tape: a silence between trades of more than 60 seconds, a repeated trade ID, a price more than 20% from the median of its minute, and a day with no data. A day failing an applied check is excluded from the study. Trades the archive repeats are removed before the checks run.
 
 ## Summary
 
-| Symbol | Days expected | Days excluded | Missing | With gaps | With duplicate IDs | With price outliers |
-| --- | --- | --- | --- | --- | --- | --- |
-| AVAXUSDT | 1795 | 69 | 7 | 59 | 2 | 1 |
-| BTCUSDT | 1795 | 23 | 8 | 13 | 2 | 1 |
-| ETHUSDT | 1795 | 22 | 7 | 12 | 3 | 0 |
-| SOLUSDT | 1795 | 24 | 7 | 13 | 4 | 0 |
+| Symbol | Days expected | Days excluded | Missing | With gaps | With duplicate IDs | With price outliers | Repaired | Kept by exception |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| AVAXUSDT | 1795 | 66 | 7 | 59 | 0 | 1 | 2 | 1 |
+| BTCUSDT | 1795 | 21 | 8 | 13 | 0 | 1 | 2 | 0 |
+| ETHUSDT | 1795 | 19 | 7 | 12 | 0 | 0 | 3 | 0 |
+| SOLUSDT | 1795 | 21 | 7 | 13 | 1 | 0 | 3 | 0 |
+
+## Days kept by exception
+
+| Symbol | Date | Check not applied | Count | Reason |
+| --- | --- | --- | --- | --- |
+| AVAXUSDT | 2025-10-10 | price_outliers | 1961 | Real crash on 10 Oct 2025; the prices are genuine trades, not bad data. |
+
+## Repaired days
+
+Repeated trades were removed, keeping the first copy of each.
+
+| Symbol | Date | Rows removed | Still excluded |
+| --- | --- | --- | --- |
+| AVAXUSDT | 2022-09-12 | 119017 |  |
+| AVAXUSDT | 2022-09-13 | 123503 |  |
+| BTCUSDT | 2022-09-12 | 1751914 |  |
+| BTCUSDT | 2022-09-13 | 2564737 |  |
+| ETHUSDT | 2022-09-11 | 1014323 |  |
+| ETHUSDT | 2022-09-12 | 5156724 |  |
+| ETHUSDT | 2022-09-13 | 7220169 |  |
+| SOLUSDT | 2022-09-11 | 107815 |  |
+| SOLUSDT | 2022-09-12 | 726222 |  |
+| SOLUSDT | 2022-09-13 | 857328 |  |
 
 ## Excluded days
 
@@ -26,8 +49,6 @@ Checks per symbol-day on the aggTrades tape: a silence between trades of more th
 | AVAXUSDT | 2022-09-06 |  | 1 |  |  |
 | AVAXUSDT | 2022-09-10 | yes |  |  |  |
 | AVAXUSDT | 2022-09-11 |  | 1 |  |  |
-| AVAXUSDT | 2022-09-12 |  |  | 119017 |  |
-| AVAXUSDT | 2022-09-13 |  |  | 123503 |  |
 | AVAXUSDT | 2022-10-01 |  | 1 |  |  |
 | AVAXUSDT | 2022-10-13 |  | 1 |  |  |
 | AVAXUSDT | 2022-10-15 |  | 1 |  |  |
@@ -82,7 +103,6 @@ Checks per symbol-day on the aggTrades tape: a silence between trades of more th
 | AVAXUSDT | 2023-09-30 |  | 1 |  |  |
 | AVAXUSDT | 2024-10-28 |  | 2 |  |  |
 | AVAXUSDT | 2025-08-29 |  | 1 |  |  |
-| AVAXUSDT | 2025-10-10 |  |  |  | 1961 |
 | AVAXUSDT | 2026-10-27 |  | 1 |  |  |
 | BTCUSDT | 2022-05-01 |  | 1 |  |  |
 | BTCUSDT | 2022-05-28 |  | 1 |  |  |
@@ -95,8 +115,6 @@ Checks per symbol-day on the aggTrades tape: a silence between trades of more th
 | BTCUSDT | 2022-09-06 |  | 1 |  | 2 |
 | BTCUSDT | 2022-09-10 | yes |  |  |  |
 | BTCUSDT | 2022-09-11 |  | 1 |  |  |
-| BTCUSDT | 2022-09-12 |  |  | 1751914 |  |
-| BTCUSDT | 2022-09-13 |  |  | 2564737 |  |
 | BTCUSDT | 2022-10-29 | yes |  |  |  |
 | BTCUSDT | 2022-10-30 |  | 1 |  |  |
 | BTCUSDT | 2022-11-07 | yes |  |  |  |
@@ -116,9 +134,6 @@ Checks per symbol-day on the aggTrades tape: a silence between trades of more th
 | ETHUSDT | 2022-09-01 | yes |  |  |  |
 | ETHUSDT | 2022-09-02 |  | 1 |  |  |
 | ETHUSDT | 2022-09-06 |  | 1 |  |  |
-| ETHUSDT | 2022-09-11 |  |  | 1014323 |  |
-| ETHUSDT | 2022-09-12 |  |  | 5156724 |  |
-| ETHUSDT | 2022-09-13 |  |  | 7220169 |  |
 | ETHUSDT | 2022-10-29 | yes |  |  |  |
 | ETHUSDT | 2022-10-30 |  | 1 |  |  |
 | ETHUSDT | 2022-11-07 | yes |  |  |  |
@@ -138,9 +153,6 @@ Checks per symbol-day on the aggTrades tape: a silence between trades of more th
 | SOLUSDT | 2022-09-01 | yes |  |  |  |
 | SOLUSDT | 2022-09-02 |  | 1 |  |  |
 | SOLUSDT | 2022-09-06 |  | 1 |  |  |
-| SOLUSDT | 2022-09-11 |  |  | 107815 |  |
-| SOLUSDT | 2022-09-12 |  |  | 726222 |  |
-| SOLUSDT | 2022-09-13 |  |  | 857328 |  |
 | SOLUSDT | 2022-10-29 | yes |  |  |  |
 | SOLUSDT | 2022-10-30 |  | 1 |  |  |
 | SOLUSDT | 2022-11-07 | yes |  |  |  |
