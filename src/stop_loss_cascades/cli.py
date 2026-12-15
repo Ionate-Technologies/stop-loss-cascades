@@ -67,6 +67,11 @@ def download(
     raw_dir: Path = typer.Option(
         DEFAULT_RAW_DIR, "--raw-dir", help="Root of raw storage (gitignored)."
     ),
+    market: str = typer.Option(
+        "um",
+        "--market",
+        help="um (USD-M, the study data) or cm (coin-margined, proxy validation only).",
+    ),
     frequency: str = typer.Option(
         "daily", "--frequency", help="daily or monthly archive files (aggTrades, klines)."
     ),
@@ -99,6 +104,12 @@ def download(
 
     if dataset not in (*ARCHIVE_DATASETS, FUNDING_DATASET):
         raise _fail(f"unknown dataset {dataset!r}")
+    if market not in ("um", "cm"):
+        raise _fail(f"unknown market {market!r}")
+    if dataset == "liquidationSnapshot" and market == "um":
+        raise _fail("the archive has no USD-M liquidation snapshots; use --market cm")
+    if dataset == FUNDING_DATASET and market == "cm":
+        raise _fail("funding history is fetched for USD-M only")
     if frequency not in ("daily", "monthly"):
         raise _fail(f"unknown frequency {frequency!r}")
     if frequency == "monthly" and dataset not in ("aggTrades", "klines"):
@@ -113,7 +124,15 @@ def download(
         raise _fail("--read-back supports aggTrades only")
 
     assets = load_assets(config_dir)
-    symbols = [symbol] if symbol else [s.symbol for s in assets.symbols]
+    if symbol:
+        symbols = [symbol]
+    elif market == "cm":
+        from stop_loss_cascades.config import load_events
+
+        contracts = load_events(config_dir).liquidation_proxy.validation.contracts
+        symbols = list(contracts.values())
+    else:
+        symbols = [s.symbol for s in assets.symbols]
 
     client = None
     bucket = ""
@@ -158,6 +177,7 @@ def download(
 
     archive_dataset = download_mod.Dataset(dataset)
     archive_frequency = download_mod.Frequency(frequency)
+    archive_market = download_mod.Market(market)
     if archive_frequency is download_mod.Frequency.MONTHLY:
         periods = download_mod.month_starts(first, last)
     else:
@@ -168,9 +188,16 @@ def download(
     for sym in symbols:
         for day in periods:
             try:
-                zip_url = download_mod.archive_url(archive_dataset, sym, day, archive_frequency)
+                zip_url = download_mod.archive_url(
+                    archive_dataset, sym, day, archive_frequency, market=archive_market
+                )
                 sum_url = download_mod.archive_url(
-                    archive_dataset, sym, day, archive_frequency, checksum=True
+                    archive_dataset,
+                    sym,
+                    day,
+                    archive_frequency,
+                    market=archive_market,
+                    checksum=True,
                 )
             except ValueError as exc:
                 raise _fail(str(exc)) from exc
@@ -250,7 +277,7 @@ def validate_proxy(
     end: datetime | None = EndOpt,
     config_dir: Path = ConfigDirOpt,
 ) -> None:
-    """Stage 2: validate the liquidation proxy against snapshots (Jan 2022 - Mar 2024)."""
+    """Stage 2: validate the liquidation proxy against coin-margined snapshots."""
     raise NotImplementedError("TODO(Stage 2): validate the liquidation proxy")
 
 

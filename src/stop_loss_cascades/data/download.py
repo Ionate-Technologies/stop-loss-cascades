@@ -1,9 +1,13 @@
 """Public data download (PRD Stages 0-1).
 
 Builds archive URLs on data.binance.vision for aggTrades, 1m klines, metrics and
-liquidationSnapshot (USD-M futures, ``futures/um``), downloads one file into raw
+liquidationSnapshot, downloads one file into raw
 storage untouched, and fetches funding history from the public, unauthenticated
 ``fundingRate`` REST endpoint. No API keys are used and no orders are placed.
+
+The study runs on USD-M futures (``futures/um``). The archive publishes
+liquidationSnapshot for coin-margined contracts only (``futures/cm``), so that tree is
+also addressable, for the liquidation-proxy validation alone.
 """
 
 from __future__ import annotations
@@ -24,8 +28,8 @@ import polars as pl
 BASE_URL = "https://data.binance.vision"
 """Root of Binance's public data archive."""
 
-ARCHIVE_PREFIX = "data/futures/um"
-"""Path of the USD-M futures tree under :data:`BASE_URL`."""
+ARCHIVE_ROOT = "data/futures"
+"""Path of the futures trees under :data:`BASE_URL`; the market folder follows."""
 
 FUNDING_URL = "https://fapi.binance.com/fapi/v1/fundingRate"
 """Public funding-rate history endpoint. It takes no API key."""
@@ -40,7 +44,7 @@ ATTEMPTS = 4
 RETRY_WAIT_SECONDS = 5.0
 """Wait before the first retry; doubled on each further attempt."""
 
-_SYMBOL = re.compile(r"[A-Z0-9]+")
+_SYMBOL = re.compile(r"[A-Z0-9]+(_[A-Z0-9]+)?")
 _DAILY_ONLY = frozenset({"metrics", "liquidationSnapshot"})
 
 
@@ -51,6 +55,13 @@ class Dataset(StrEnum):
     KLINES_1M = "klines"
     METRICS = "metrics"
     LIQUIDATION_SNAPSHOT = "liquidationSnapshot"
+
+
+class Market(StrEnum):
+    """Futures tree of the archive."""
+
+    USD_M = "um"
+    COIN_M = "cm"
 
 
 class Frequency(StrEnum):
@@ -66,26 +77,28 @@ def archive_url(
     day: date,
     frequency: Frequency = Frequency.DAILY,
     *,
+    market: Market = Market.USD_M,
     checksum: bool = False,
 ) -> str:
     """Build the data.binance.vision URL for one archive file.
 
     Args:
         dataset: Which archive dataset to address.
-        symbol: Perpetual symbol, e.g. ``"BTCUSDT"``.
+        symbol: Contract symbol, e.g. ``"BTCUSDT"`` or coin-margined ``"BTCUSD_PERP"``.
         day: The UTC day (daily files) or any day in the month (monthly files).
         frequency: Daily or monthly file.
+        market: USD-M (default) or coin-margined tree.
         checksum: If true, return the URL of the published ``.CHECKSUM`` sibling.
 
     Returns:
-        The full HTTPS URL under ``futures/um``. Klines use the ``1m`` interval folder.
+        The full HTTPS URL under ``futures/<market>``. Klines use the ``1m`` interval folder.
 
     Raises:
-        ValueError: If the symbol is not upper-case alphanumeric, or a monthly file is
+        ValueError: If the symbol is not a plain contract name, or a monthly file is
             requested for a dataset the archive publishes daily only.
     """
     if not _SYMBOL.fullmatch(symbol):
-        raise ValueError(f"symbol must be upper-case letters and digits, got {symbol!r}")
+        raise ValueError(f"symbol must be a contract name like BTCUSDT, got {symbol!r}")
     if frequency is Frequency.MONTHLY and dataset.value in _DAILY_ONLY:
         raise ValueError(f"{dataset.value} is published as daily files only")
 
@@ -96,7 +109,7 @@ def archive_url(
     else:
         folder = f"{dataset.value}/{symbol}"
         name = f"{symbol}-{dataset.value}-{stamp}.zip"
-    url = f"{BASE_URL}/{ARCHIVE_PREFIX}/{frequency.value}/{folder}/{name}"
+    url = f"{BASE_URL}/{ARCHIVE_ROOT}/{market.value}/{frequency.value}/{folder}/{name}"
     return f"{url}.CHECKSUM" if checksum else url
 
 
@@ -111,12 +124,13 @@ def raw_path(url: str, raw_dir: Path) -> Path:
         ``raw_dir`` joined with the URL path after ``data/``.
 
     Raises:
-        ValueError: If the URL is not under the USD-M tree of the public archive.
+        ValueError: If the URL is not under a futures tree of the public archive.
     """
-    root = f"{BASE_URL}/{ARCHIVE_PREFIX}/"
     relative = url.removeprefix(f"{BASE_URL}/data/")
-    if not url.startswith(root) or ".." in relative.split("/"):
-        raise ValueError(f"not a data.binance.vision futures/um URL: {url}")
+    parts = relative.split("/")
+    in_tree = url.startswith(f"{BASE_URL}/data/") and parts[0] == "futures"
+    if not in_tree or len(parts) < 3 or parts[1] not in set(Market) or ".." in parts:
+        raise ValueError(f"not a data.binance.vision futures URL: {url}")
     return raw_dir.joinpath(*relative.split("/"))
 
 
