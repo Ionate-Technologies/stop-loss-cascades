@@ -37,16 +37,16 @@ Acceptance criteria:
 Goal: clean, queryable trades and a level table for all four assets.
 
 - [x] Download the full window for all four assets (klines from Jan 2021)
-- [ ] Convert to Parquet partitioned by symbol/date, with timestamps in UTC milliseconds
-- [ ] Run data-quality checks: gaps over 60 seconds, duplicate trade IDs, prices beyond 20% of the 1-minute median, and missing days
-- [ ] Build the level table: every level from the definitions, each with an `available_from` timestamp
-- [ ] Build the 1-second aggregate table (aggressive buy and sell volume, last price), joined with open interest and funding
+- [x] Convert to Parquet partitioned by symbol/date, with timestamps in UTC milliseconds
+- [x] Run data-quality checks: gaps over 60 seconds, duplicate trade IDs, prices beyond 20% of the 1-minute median, and missing days
+- [x] Build the level table: every level from the definitions, each with an `available_from` timestamp
+- [x] Build the 1-second aggregate table (aggressive buy and sell volume, last price), joined with open interest and funding
 
 Acceptance criteria:
 
-- [ ] Data-quality report committed; any day failing a check is listed and excluded
-- [ ] Level lookahead test passes: levels are identical when computed on data truncated at each timestamp
-- [ ] Manifest with file hashes and row counts written to S3
+- [x] Data-quality report committed; any day failing a check is listed and excluded
+- [x] Level lookahead test passes: levels are identical when computed on data truncated at each timestamp
+- [x] Manifest with file hashes and row counts written to S3
 
 ## Stage 2: Event study and proxy validation (22-28 Dec 2026)
 

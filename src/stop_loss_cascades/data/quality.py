@@ -205,11 +205,13 @@ def day_qualities(stats: pl.DataFrame, windows: dict[str, tuple[date, date]]) ->
 
     Args:
         stats: Day stats for any number of symbols.
-        windows: Expected first and last day per symbol.
+        windows: Expected first and last day per symbol; days outside it are ignored.
     """
     results: list[DayQuality] = []
     for symbol, (start, end) in sorted(windows.items()):
-        rows = stats.filter(pl.col("symbol") == symbol)
+        rows = stats.filter(
+            (pl.col("symbol") == symbol) & pl.col("date").is_between(start, end, closed="both")
+        )
         for row in rows.iter_rows(named=True):
             results.append(
                 DayQuality(
