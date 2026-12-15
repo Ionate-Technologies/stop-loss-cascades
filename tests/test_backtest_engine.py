@@ -186,3 +186,8 @@ def test_stop_and_target_for_a_short() -> None:
         tape, 0, 1_000, position=-1.0, stop_price=110.0, target_price=90.0
     )
     assert none is None
+
+
+def test_tape_refuses_prices_that_are_not_numbers() -> None:
+    with pytest.raises(ValueError, match="not finite"):
+        tape_of([(0, float("nan"), 1.0, True)])
