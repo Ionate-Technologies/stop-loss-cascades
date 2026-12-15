@@ -445,26 +445,256 @@ def build_levels(
         typer.echo(f"{sym}: {table.height} levels ({summary})")
 
 
+def _excluded_days(store, market: str, config_dir: Path, first, last) -> dict[str, set]:
+    """Symbol -> days the quality checks exclude (or that are missing) in ``[first, last]``."""
+    from stop_loss_cascades.config import load_assets
+    from stop_loss_cascades.data import download as download_mod
+    from stop_loss_cascades.data import pipeline, quality
+
+    rules = load_assets(config_dir).quality
+    stats = pipeline.load_day_stats(store, download_mod.Market(market))
+    symbols = _market_symbols(market, None, config_dir)
+    results = quality.day_qualities(
+        stats,
+        {sym: (first, last) for sym in symbols},
+        gap_rule=rules.gap_rule.get(market, True),
+        keep_days={(k.symbol, k.date): (k.check, k.reason) for k in rules.keep_days},
+    )
+    excluded: dict[str, set] = {sym: set() for sym in symbols}
+    for result in results:
+        if result.excluded:
+            excluded[result.symbol].add(result.day)
+    return excluded
+
+
+def _development_window(config_dir: Path, start: datetime | None, end: datetime | None):
+    """The requested period, refused if it reaches into the locked holdout."""
+    from stop_loss_cascades.config import load_assets
+
+    window = load_assets(config_dir).window
+    first = start.date() if start else window.data_start
+    last = end.date() if end else window.development_end
+    if last > window.development_end:
+        raise _fail(
+            f"the holdout starts on {window.holdout_start}; Stage 2 may not read past "
+            f"{window.development_end}"
+        )
+    if last < first:
+        raise _fail("--end is before --start")
+    return first, last
+
+
 @app.command("detect-events")
 def detect_events(
     symbol: str | None = SymbolOpt,
     start: datetime | None = StartOpt,
     end: datetime | None = EndOpt,
     config_dir: Path = ConfigDirOpt,
+    work_dir: Path = WorkDirOpt,
+    s3: bool = S3Opt,
+    force: bool = typer.Option(False, "--force", help="Rebuild months that are already built."),
 ) -> None:
-    """Stage 2: detect break events and draw matched control moments."""
-    raise NotImplementedError("TODO(Stage 2): detect break events and draw controls")
+    """Stage 2: detect break events and describe control candidates, one month at a time.
+
+    Writes the event table (with outcomes, labels, the liquidation proxy and the
+    fixed-rule trade) and the control candidates. Development period only.
+    """
+    from stop_loss_cascades.config import load_config
+    from stop_loss_cascades.data import download as download_mod
+    from stop_loss_cascades.data import parquet, pipeline
+    from stop_loss_cascades.events import build
+    from stop_loss_cascades.events.params import EventParams
+
+    first, last = _development_window(config_dir, start, end)
+    config = load_config(config_dir)
+    params = EventParams.from_config(config)
+    symbols = _market_symbols("um", symbol, config_dir)
+    store = _open_store(work_dir, s3, config_dir)
+    commit = parquet.current_commit()
+    excluded = _excluded_days(store, "um", config_dir, config.assets.window.data_start, last)
+
+    counts: dict[str, int] = {}
+    for sym in symbols:
+        levels_path = (
+            pipeline.processed_dir(store, download_mod.Market.USD_M, "levels", sym)
+            / "levels.parquet"
+        )
+        local = store.fetch(levels_path)
+        if local is None:
+            raise _fail(f"{sym}: no level table found; run build-levels first")
+        levels = pl_read(local)
+        funding = pipeline.load_funding(store, sym)
+        for month in download_mod.month_starts(first, last):
+            status = build.build_events_month(
+                store, sym, month, params, levels, funding, excluded.get(sym, set()),
+                first, last, commit, force=force,
+            )  # fmt: skip
+            counts[status] = counts.get(status, 0) + 1
+            typer.echo(f"{status} {sym} events {month:%Y-%m}")
+    typer.echo("done: " + ", ".join(f"{n} {status}" for status, n in sorted(counts.items())))
+
+
+def pl_read(path: Path):
+    """Read a Parquet file (kept out of module import time)."""
+    import polars as pl
+
+    return pl.read_parquet(path)
 
 
 @app.command("validate-proxy")
 def validate_proxy(
     symbol: str | None = SymbolOpt,
-    start: datetime | None = StartOpt,
-    end: datetime | None = EndOpt,
     config_dir: Path = ConfigDirOpt,
+    work_dir: Path = WorkDirOpt,
+    s3: bool = S3Opt,
+    force: bool = typer.Option(False, "--force", help="Rebuild months that are already built."),
 ) -> None:
-    """Stage 2: validate the liquidation proxy against coin-margined snapshots."""
-    raise NotImplementedError("TODO(Stage 2): validate the liquidation proxy")
+    """Stage 2: validate the liquidation proxy against coin-margined snapshots.
+
+    Builds the proxy and the liquidated quantity per 5-minute window for each
+    validation contract, then prints the rank correlation and the H2 input it selects.
+    """
+    from stop_loss_cascades.config import load_config
+    from stop_loss_cascades.data import download as download_mod
+    from stop_loss_cascades.data import parquet
+    from stop_loss_cascades.events import build, study
+    from stop_loss_cascades.events.params import EventParams
+
+    config = load_config(config_dir)
+    params = EventParams.from_config(config)
+    validation = config.events.liquidation_proxy.validation
+    symbols = _market_symbols("cm", symbol, config_dir)
+    store = _open_store(work_dir, s3, config_dir)
+    commit = parquet.current_commit()
+    for sym in symbols:
+        for month in download_mod.month_starts(validation.start, validation.end):
+            status = build.build_proxy_windows_month(
+                store, sym, month, params, validation.start, validation.end, commit, force=force
+            )
+            typer.echo(f"{status} {sym} proxy windows {month:%Y-%m}")
+    windows = build.load_dataset(store, download_mod.Market.COIN_M, "proxy_windows", symbols)
+    table, summary = study.proxy_tables(windows, validation.min_rho)
+    for row in table.iter_rows(named=True):
+        typer.echo(f"{row['symbol']}: rho {row['rho_proxy']:.3f} over {row['n_windows']} windows")
+    typer.echo(
+        f"overall rho {summary['rho']:.3f} (threshold {summary['threshold']}): "
+        f"H2 uses {summary['h2_input']}"
+    )
+
+
+@app.command("event-study")
+def event_study(
+    seed: int = SeedOpt,
+    resamples: int | None = typer.Option(
+        None, "--resamples", help="Bootstrap resamples. Default: the configured 10,000."
+    ),
+    out: Path = typer.Option(Path("reports"), "--out", help="Reports folder."),
+    config_dir: Path = ConfigDirOpt,
+    work_dir: Path = WorkDirOpt,
+    s3: bool = S3Opt,
+) -> None:
+    """Stage 2: draw matched controls, answer RQ1 and RQ4, and write reports/stage2/."""
+    import polars as pl
+
+    from stop_loss_cascades.config import load_config
+    from stop_loss_cascades.data import download as download_mod
+    from stop_loss_cascades.data import parquet, pipeline
+    from stop_loss_cascades.eval import reports
+    from stop_loss_cascades.events import build, controls, report, study
+    from stop_loss_cascades.events.params import EventParams
+
+    config = load_config(config_dir)
+    params = EventParams.from_config(config)
+    statistics = config.folds.statistics
+    fold = next(f for f in config.folds.folds if f.id == config.events.fixed_rule.choose_on_fold)
+    settings = study.StudySettings(
+        n_resamples=resamples or statistics.bootstrap.resamples,
+        confidence=statistics.bootstrap.confidence_level,
+        fdr=statistics.benjamini_hochberg_fdr,
+        seed=seed,
+        rule_train_start=fold.train_start,
+        rule_train_end=fold.train_end,
+    )
+    market = download_mod.Market.USD_M
+    symbols = _market_symbols("um", None, config_dir)
+    store = _open_store(work_dir, s3, config_dir)
+    commit = parquet.current_commit()
+
+    events = build.load_dataset(store, market, "events", symbols)
+    if events.is_empty():
+        raise _fail("no events found; run detect-events first")
+    events = events.sort("symbol", "ts_ms")
+    chosen_controls = []
+    for sym in symbols:
+        own = events.filter(pl.col("symbol") == sym)
+        candidates = pipeline.load_month_parts(store, market, "candidates", sym)
+        drawn = controls.draw_controls(own, candidates, seed, params)
+        target = pipeline.processed_dir(store, market, "controls", sym) / "controls.parquet"
+        parquet.write_parquet(drawn, target)
+        part = store.root / pipeline.PROCESSED / "_manifest" / "um" / "controls" / sym
+        pipeline.finish(store, part / "all.parquet", [target], commit)
+        chosen_controls.append(drawn)
+        typer.echo(f"{sym}: {own.height} events, {drawn.height} controls")
+    all_controls = pl.concat(chosen_controls)
+
+    counts = study.event_counts(events)
+    rq1 = study.rq1_table(events, all_controls, params, settings)
+    horizons = study.horizon_table(events, all_controls, params, settings)
+    labels = study.label_table(events)
+    rq4, rq4_difference = study.rq4_table(events, all_controls, params, settings)
+    chosen, rule_choice = study.choose_retracement(events, params, settings)
+    rule, trades = study.fixed_rule_table(events, chosen, params, settings)
+
+    proxy = proxy_summary = None
+    contracts = _market_symbols("cm", None, config_dir)
+    windows = build.load_dataset(store, download_mod.Market.COIN_M, "proxy_windows", contracts)
+    if not windows.is_empty():
+        proxy, proxy_summary = study.proxy_tables(
+            windows, config.events.liquidation_proxy.validation.min_rho
+        )
+
+    tables = {
+        "event_counts": counts,
+        "rq1": rq1,
+        "horizons": horizons,
+        "labels": labels,
+        "rq4": rq4,
+        "fixed_rule_choice": rule_choice,
+        "fixed_rule": rule,
+    }
+    if proxy is not None:
+        tables["proxy_validation"] = proxy
+    for name, table in tables.items():
+        reports.write_table(table, report.STAGE, name, out)
+    report.plot_events_vs_controls(horizons, out)
+    report.plot_effect_sizes(rq4, out)
+    report.plot_fixed_rule(trades, params.capital_usd, out)
+
+    matched = all_controls["event_id"].n_unique()
+    first_day = parquet.day_of(int(events["ts_ms"].min()))
+    last_day = parquet.day_of(int(events["ts_ms"].max()))
+    summary = report.write_summary(
+        out,
+        params=params,
+        settings=settings,
+        counts=counts,
+        rq1=rq1,
+        horizons=horizons,
+        labels=labels,
+        rq4=rq4,
+        rq4_difference=rq4_difference,
+        rule_choice=rule_choice,
+        rule=rule,
+        proxy=proxy,
+        proxy_summary=proxy_summary,
+        period=(first_day.isoformat(), last_day.isoformat()),
+        n_unmatched=events.height - matched,
+    )
+    for sym in symbols:
+        n = events.filter(pl.col("symbol") == sym).height
+        note = "" if n >= settings.min_events_per_asset else "  (below the 300-event minimum)"
+        typer.echo(f"{sym}: {n} events{note}")
+    typer.echo(f"wrote {summary}")
 
 
 @app.command()
