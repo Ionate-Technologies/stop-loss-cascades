@@ -11,9 +11,11 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import time
 from datetime import date
 from enum import StrEnum
 from pathlib import Path
+from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
@@ -34,6 +36,9 @@ FUNDING_PAGE_LIMIT = 1000
 KLINE_INTERVAL = "1m"
 TIMEOUT_SECONDS = 60
 USER_AGENT = "stop-loss-cascades-research"
+ATTEMPTS = 4
+RETRY_WAIT_SECONDS = 5.0
+"""Wait before the first retry; doubled on each further attempt."""
 
 _SYMBOL = re.compile(r"[A-Z0-9]+")
 _DAILY_ONLY = frozenset({"metrics", "liquidationSnapshot"})
@@ -119,7 +124,9 @@ def download_file(url: str, raw_dir: Path, *, overwrite: bool = False) -> Path:
     """Download one archive zip into raw storage, unmodified.
 
     The bytes are streamed to a ``.part`` file and renamed once complete, so a
-    half-written download never looks like a finished file.
+    half-written download never looks like a finished file. Network failures and
+    HTTP 429 or 5xx answers are retried with a doubling wait; other HTTP errors,
+    including 404, are raised at once.
 
     Args:
         url: Public archive URL from :func:`archive_url`.
@@ -136,13 +143,40 @@ def download_file(url: str, raw_dir: Path, *, overwrite: bool = False) -> Path:
     destination.parent.mkdir(parents=True, exist_ok=True)
     partial = destination.with_name(destination.name + ".part")
     request = Request(url, headers={"User-Agent": USER_AGENT})
-    try:
-        with urlopen(request, timeout=TIMEOUT_SECONDS) as response, partial.open("wb") as out:
-            shutil.copyfileobj(response, out)
-        partial.replace(destination)
-    finally:
-        partial.unlink(missing_ok=True)
+    for attempt in range(1, ATTEMPTS + 1):
+        try:
+            with urlopen(request, timeout=TIMEOUT_SECONDS) as response, partial.open("wb") as out:
+                shutil.copyfileobj(response, out)
+            partial.replace(destination)
+            break
+        except OSError as exc:
+            partial.unlink(missing_ok=True)
+            if attempt == ATTEMPTS or not _is_transient(exc):
+                raise
+            time.sleep(RETRY_WAIT_SECONDS * 2 ** (attempt - 1))
     return destination
+
+
+def _is_transient(exc: OSError) -> bool:
+    """True for errors worth retrying: network failures, HTTP 429 and HTTP 5xx."""
+    if isinstance(exc, HTTPError):
+        return exc.code == 429 or exc.code >= 500
+    return True
+
+
+def is_missing(exc: BaseException) -> bool:
+    """True if the archive answered 404, i.e. it does not publish that file."""
+    return isinstance(exc, HTTPError) and exc.code == 404
+
+
+def month_starts(first: date, last: date) -> list[date]:
+    """First day of every calendar month that overlaps ``first``..``last``."""
+    months: list[date] = []
+    cursor = first.replace(day=1)
+    while cursor <= last:
+        months.append(cursor)
+        cursor = date(cursor.year + cursor.month // 12, cursor.month % 12 + 1, 1)
+    return months
 
 
 def fetch_funding_history(symbol: str, start_ms: int, end_ms: int) -> pl.DataFrame:

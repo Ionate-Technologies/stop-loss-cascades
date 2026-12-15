@@ -53,7 +53,7 @@ Each versioned table has a manifest recording its file hash, row count and build
 
 ## Downloading
 
-`slc download` fetches daily archive files into raw storage, mirroring the archive's own folder layout, and checks each zip against the sha256 Binance publishes beside it. Raw files are never edited: a file that fails its checksum is deleted and fetched again. Funding history comes from the public `fundingRate` endpoint, which needs no API key. See [scripts/README.md](../scripts/README.md) for the commands.
+`slc download` fetches daily archive files into raw storage, mirroring the archive's own folder layout, and checks each zip against the sha256 Binance publishes beside it. Raw files are never edited: a file that fails its checksum is deleted and fetched again. aggTrades and klines are taken as monthly files; metrics and liquidationSnapshot exist as daily files only. With `--to-s3`, verified files go straight to the raw prefix of the private bucket. Funding history comes from the public `fundingRate` endpoint, which needs no API key. See [scripts/README.md](../scripts/README.md) for the commands.
 
 ## Data-quality checks
 

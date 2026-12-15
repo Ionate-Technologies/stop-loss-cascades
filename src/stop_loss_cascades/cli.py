@@ -67,6 +67,16 @@ def download(
     raw_dir: Path = typer.Option(
         DEFAULT_RAW_DIR, "--raw-dir", help="Root of raw storage (gitignored)."
     ),
+    frequency: str = typer.Option(
+        "daily", "--frequency", help="daily or monthly archive files (aggTrades, klines)."
+    ),
+    to_s3: bool = typer.Option(
+        False,
+        "--to-s3",
+        help="Upload verified files to the private bucket, skip files already there, "
+        "and remove the local copy.",
+    ),
+    keep_local: bool = typer.Option(False, "--keep-local", help="With --to-s3: keep local files."),
     read_back: bool = typer.Option(
         False, "--read-back", help="aggTrades only: read each verified zip and print a summary."
     ),
@@ -74,8 +84,9 @@ def download(
 ) -> None:
     """Stage 0-1: download Binance public data with checksum verification.
 
-    Daily archive files are stored untouched under --raw-dir, mirroring the layout of
-    data.binance.vision, and each zip is checked against its published sha256.
+    Archive files are stored untouched under --raw-dir, mirroring the layout of
+    data.binance.vision, and each zip is checked against its published sha256. Files
+    the archive does not publish are listed at the end and the command exits 1.
     """
     from datetime import UTC, timedelta
     from urllib.error import URLError
@@ -83,10 +94,15 @@ def download(
     from stop_loss_cascades.config import load_assets
     from stop_loss_cascades.data import checksum as checksum_mod
     from stop_loss_cascades.data import download as download_mod
+    from stop_loss_cascades.data import storage
     from stop_loss_cascades.data.parquet import read_agg_trades_zip
 
     if dataset not in (*ARCHIVE_DATASETS, FUNDING_DATASET):
         raise _fail(f"unknown dataset {dataset!r}")
+    if frequency not in ("daily", "monthly"):
+        raise _fail(f"unknown frequency {frequency!r}")
+    if frequency == "monthly" and dataset not in ("aggTrades", "klines"):
+        raise _fail(f"{dataset} has no monthly files")
     if start is None:
         raise _fail("--start is required (YYYY-MM-DD)")
     first = start.date()
@@ -96,7 +112,32 @@ def download(
     if read_back and dataset != "aggTrades":
         raise _fail("--read-back supports aggTrades only")
 
-    symbols = [symbol] if symbol else [s.symbol for s in load_assets(config_dir).symbols]
+    assets = load_assets(config_dir)
+    symbols = [symbol] if symbol else [s.symbol for s in assets.symbols]
+
+    client = None
+    bucket = ""
+    prefix = assets.storage.s3.prefix
+    if to_s3:
+        try:
+            bucket = storage.bucket_from_env(assets.storage.s3.bucket_env)
+        except ValueError as exc:
+            raise _fail(str(exc)) from exc
+        client = storage.make_client(assets.storage.s3.region)
+
+    def in_s3(path: Path) -> bool:
+        return client is not None and storage.object_exists(
+            client, bucket, storage.raw_key(path, raw_dir, prefix)
+        )
+
+    def store(*paths: Path) -> None:
+        if client is None:
+            return
+        for path in paths:
+            storage.upload_file(client, path, bucket, storage.raw_key(path, raw_dir, prefix))
+        if not keep_local:
+            for path in paths:
+                path.unlink()
 
     if dataset == FUNDING_DATASET:
         start_ms = int(datetime.combine(first, datetime.min.time(), UTC).timestamp() * 1000)
@@ -112,23 +153,56 @@ def download(
             path = out / f"{sym}-{FUNDING_DATASET}-{first}_{last}.parquet"
             funding.write_parquet(path)
             typer.echo(f"wrote {funding.height} funding rows to {path}")
+            store(path)
         return
 
     archive_dataset = download_mod.Dataset(dataset)
-    days = [first + timedelta(days=n) for n in range((last - first).days + 1)]
+    archive_frequency = download_mod.Frequency(frequency)
+    if archive_frequency is download_mod.Frequency.MONTHLY:
+        periods = download_mod.month_starts(first, last)
+    else:
+        periods = [first + timedelta(days=n) for n in range((last - first).days + 1)]
+
+    missing: list[str] = []
+    done = skipped = 0
     for sym in symbols:
-        for day in days:
+        for day in periods:
             try:
-                zip_url = download_mod.archive_url(archive_dataset, sym, day)
-                sum_url = download_mod.archive_url(archive_dataset, sym, day, checksum=True)
-                zip_path = download_mod.download_file(zip_url, raw_dir, overwrite=overwrite)
-                sum_path = download_mod.download_file(sum_url, raw_dir, overwrite=overwrite)
-            except (URLError, ValueError) as exc:
-                raise _fail(f"{sym} {dataset} {day}: {exc}") from exc
-            if not checksum_mod.verify_zip(zip_path, sum_path):
+                zip_url = download_mod.archive_url(archive_dataset, sym, day, archive_frequency)
+                sum_url = download_mod.archive_url(
+                    archive_dataset, sym, day, archive_frequency, checksum=True
+                )
+            except ValueError as exc:
+                raise _fail(str(exc)) from exc
+            zip_path = download_mod.raw_path(zip_url, raw_dir)
+            sum_path = download_mod.raw_path(sum_url, raw_dir)
+            if to_s3 and not overwrite and in_s3(zip_path) and in_s3(sum_path):
+                skipped += 1
+                continue
+
+            verified = False
+            for attempt in (1, 2):
+                try:
+                    force = overwrite or attempt == 2
+                    download_mod.download_file(zip_url, raw_dir, overwrite=force)
+                    download_mod.download_file(sum_url, raw_dir, overwrite=force)
+                except URLError as exc:
+                    if download_mod.is_missing(exc):
+                        missing.append(zip_url)
+                        typer.echo(f"missing (404): {zip_url}")
+                        break
+                    raise _fail(f"{sym} {dataset} {day}: {exc}") from exc
+                if checksum_mod.verify_zip(zip_path, sum_path):
+                    verified = True
+                    break
                 zip_path.unlink()
                 sum_path.unlink()
-                raise _fail(f"checksum mismatch, file discarded: {zip_path}")
+            else:
+                raise _fail(f"checksum mismatch after a second download, discarded: {zip_path}")
+            if not verified:
+                continue
+
+            done += 1
             typer.echo(f"verified {zip_path}")
             if read_back:
                 trades = read_agg_trades_zip(zip_path)
@@ -140,6 +214,11 @@ def download(
                     f"read back {trades.height} rows, "
                     f"{first_ts:%Y-%m-%d %H:%M:%S} to {last_ts:%Y-%m-%d %H:%M:%S} UTC"
                 )
+            store(zip_path, sum_path)
+
+    typer.echo(f"done: {done} verified, {skipped} already in S3, {len(missing)} missing")
+    if missing:
+        raise typer.Exit(code=1)
 
 
 @app.command("build-levels")
