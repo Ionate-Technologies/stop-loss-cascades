@@ -276,6 +276,17 @@ def test_tape_walk_takes_ten_percent_of_same_side_volume():
     assert fixed_rule.tape_walk(make_chunk(arrays), 100, 20.0, True, PARAMS).filled_share == 0.0
 
 
+def test_tape_walk_that_completes_is_exactly_complete():
+    """Rounding must not make a full fill look cut off: that would move the exit time."""
+    rng = np.random.default_rng(0)
+    arrays = flat_chunk(1)
+    arrays["sell_volume"] = rng.exponential(250, DAY)
+    chunk = make_chunk(arrays)
+    for start in range(0, 40_000, 200):
+        fill = fixed_rule.tape_walk(chunk, start, rng.uniform(900, 1_100), True, PARAMS)
+        assert fill.filled_share == 1.0
+
+
 def test_exit_signal_waits_for_the_retracement():
     arrays = flat_chunk()
     t = DAY + 1_000
@@ -424,6 +435,7 @@ def test_benjamini_hochberg():
 def test_sequence_trades_keeps_one_position_per_asset():
     events = pl.DataFrame(
         {
+            "event_id": ["a1", "a2", "a3", "b1"],
             "symbol": ["A", "A", "A", "B"],
             "ts_ms": [0, 500, 1_000, 500],
             "trade_net_bps_hold": [1.0, 2.0, 3.0, 4.0],
@@ -432,6 +444,21 @@ def test_sequence_trades_keeps_one_position_per_asset():
     )
     taken = study.sequence_trades(events, "hold")
     assert taken["trade_net_bps_hold"].to_list() == [1.0, 3.0, 4.0]  # A's second trade overlaps
+
+
+def test_sequence_trades_does_not_depend_on_the_order_of_tied_events():
+    rows = [("a", 0, 5_000, 1.0), ("b", 0, 1_000, 2.0), ("c", 2_000, 3_000, 4.0)]
+    table = pl.DataFrame(
+        {
+            "event_id": [r[0] for r in rows],
+            "symbol": ["TESTUSDT"] * 3,
+            "ts_ms": [r[1] for r in rows],
+            "trade_exit_ts_ms_r25": [r[2] for r in rows],
+            "trade_net_bps_r25": [r[3] for r in rows],
+        }
+    )
+    for order in ([0, 1, 2], [1, 0, 2], [2, 1, 0]):
+        assert study.sequence_trades(table[order], "r25")["event_id"].to_list() == ["a"]
 
 
 def test_controls_match_hour_tercile_move_and_distance():

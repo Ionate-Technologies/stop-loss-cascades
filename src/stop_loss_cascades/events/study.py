@@ -257,14 +257,16 @@ def sequence_trades(events: pl.DataFrame, key: str) -> pl.DataFrame:
     """Apply "one position per asset at a time" for one retracement setting.
 
     Events are taken in time order per asset; one that starts before the previous
-    trade has closed is skipped.
+    trade has closed is skipped. Events in the same second go in ``event_id`` order.
     """
     net, exit_ts = f"trade_net_bps_{key}", f"trade_exit_ts_ms_{key}"
     taken: list[int] = []
     usable = events.with_row_index("row").filter(
         pl.col(net).is_finite() & pl.col(exit_ts).is_not_null()
     )
-    for (_symbol,), rows in usable.sort("ts_ms").group_by("symbol", maintain_order=True):
+    for (_symbol,), rows in usable.sort("ts_ms", "event_id").group_by(
+        "symbol", maintain_order=True
+    ):
         free_at = -1
         for row, ts, closes in zip(rows["row"], rows["ts_ms"], rows[exit_ts], strict=True):
             if ts >= free_at:
