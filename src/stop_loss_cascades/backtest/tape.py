@@ -51,6 +51,8 @@ class Tape:
             trades["qty"].to_numpy(),
             trades["is_buyer_maker"].to_numpy(),
         )
+        if not (np.isfinite(arrays[1]).all() and np.isfinite(arrays[2]).all()):
+            raise ValueError("a trade has a price or quantity that is not finite")
         if len(ts_ms) > 1 and (np.diff(ts_ms) < 0).any():
             order = np.argsort(ts_ms, kind="stable")  # same-millisecond trades keep their order
             arrays = tuple(a[order] for a in arrays)

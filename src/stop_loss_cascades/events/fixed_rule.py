@@ -56,7 +56,8 @@ def tape_walk(
     volume = np.nan_to_num(volume)
     available = np.cumsum(volume * params.participation_cap)
     taken = np.diff(np.minimum(available, quantity), prepend=0.0)
-    filled = float(taken.sum())
+    # an order the tape can complete is complete, whatever the rounding in the sum
+    filled = quantity if available[-1] >= quantity else float(taken.sum())
     if filled <= 0:
         return Fill(float("nan"), 0.0, start)
     with np.errstate(invalid="ignore", divide="ignore"):

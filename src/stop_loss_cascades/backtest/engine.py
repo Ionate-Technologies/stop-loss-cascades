@@ -51,6 +51,8 @@ class SimOrder:
     """Order size in base units, always positive."""
     trigger_price: float | None = None
     """Price that set the order off (a level, a stop, a target), if any."""
+    must_complete: bool = False
+    """Close whatever the tape could not fill at the last price when the window ends."""
 
 
 @dataclass(frozen=True)
@@ -145,6 +147,8 @@ class BacktestEngine:
         An order may fill only in part (see `fills.tape_walk`).
         """
         done = self._execute(order, tape)
+        if order.must_complete:
+            done = self._complete(order, tape, done)
         if done is None:
             return None
         impact = 0.0
@@ -164,6 +168,16 @@ class BacktestEngine:
             return Execution(close, order.quantity, at) if np.isfinite(close) else None
         model = first_print if Flaw.NO_SIZE_SLIPPAGE in self.flaws else tape_walk
         return model(tape, order.side == "sell", order.quantity, at, self.costs)
+
+    def _complete(self, order: SimOrder, tape: Tape, done: Execution | None) -> Execution:
+        filled = done.quantity if done else 0.0
+        rest = order.quantity - filled
+        if done is not None and rest <= 0:
+            return done
+        end = order.decision_ts_ms + self.costs.latency_ms + self.costs.fill_window_ms
+        paid = done.price * filled if done else 0.0
+        price = (paid + rest * tape.price_at(end)) / order.quantity
+        return Execution(price, order.quantity, end)
 
     def run(
         self,

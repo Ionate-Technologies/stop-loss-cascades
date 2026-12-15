@@ -7,7 +7,7 @@ Written by hand on 15 Dec 2026, beside the generated [README.md](README.md).
 The RQ1 pass criterion has two parts and both must hold.
 
 - **Continuation: met.** At 60 minutes the median continuation after a level break is 20.5 bps larger than after a matched control moment (95% CI 18.5 to 22.6), and 36 of the 40 asset x level type x direction cells differ from their controls after the Benjamini-Hochberg correction. The four that do not are 52-week levels with 8 to 39 events.
-- **Fixed-rule trade: not met.** The trade loses 16.6 bps per trade after costs (95% CI -16.9 to -16.2). It earns nothing before costs either: the mean gross return is 0.03 bps, and every exit setting tried on the choosing period had a negative gross mean, including holding for the full hour (-2.0 bps).
+- **Fixed-rule trade: not met.** The trade loses 16.4 bps per trade after costs (95% CI -16.8 to -15.9). It earns nothing before costs either: the mean gross return is 0.27 bps, all of it from the crash of 10 Oct 2025 (-0.01 bps without that day), and every exit setting tried on the choosing period had a negative gross mean, including holding for the full hour (-2.0 bps).
 
 So the criterion is **not met**. By the plan's gate, the write-up's framing is "how backtesters manufacture alpha", Stage 4 shrinks to one day (the classifier check only), and Stages 3 and 5 go ahead unchanged.
 
@@ -34,3 +34,12 @@ The proxy's rank correlation with coin-margined liquidations is 0.07 against the
 - The peak volume z-score without the open-interest condition does best (0.12 to 0.25). It was not a candidate under the rule and was not used to choose. H2 will report it as a secondary, exploratory measure that does not decide the result; this was declared before H2 was tested.
 
 About 94% of 5-minute windows have no reported liquidation at all, and the snapshot feed is sampled, which caps any rank correlation over all windows. The mechanics were checked: the largest liquidations line up with the largest volume spikes, and same-side volume correlates more than opposite-side volume.
+
+## Correction, 15 Dec 2026
+
+Stage 3 found two bugs in the fixed-rule trade. Only that trade was affected; the events, RQ1, RQ4, labels and proxy results are unchanged.
+
+- A cover that filled completely could come out as 0.9999999999999999 filled, through rounding. It was then recorded as ending with the 300-second fill window, so its exit time was up to five minutes late and a following event could be skipped as overlapping. About 3% of trades had a late exit. Fill prices were right.
+- The order of events in the same second on one asset was undefined. They now go in event-id order.
+
+The mean net result moved from -16.56 to -16.40 bps and the trade count from 27,397 to 27,519. The chosen exit (25%) and the conclusion are the same. Most of the change is one AVAX trade in the crash of 10 Oct 2025, worth about 44% after costs on the engine, which the late exit time of an earlier trade had wrongly skipped.
