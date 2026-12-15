@@ -11,6 +11,7 @@
 | `build-levels` | 1 | Build the level table |
 | `detect-events` | 2 | Detect break events and draw matched controls |
 | `validate-proxy` | 2 | Validate the liquidation proxy against snapshots |
+| `event-study` | 2 | Draw matched controls, answer RQ1 and RQ4, write `reports/stage2/` |
 | `backtest` | 3 | Run the naive, hardened or single-flaw backtester |
 | `train-classifier` | 4 | Train the cascade-vs-reversal classifier |
 | `train-rl` | 5 | Train a PPO policy |
@@ -18,7 +19,7 @@
 | `holdout` | 6 | Run the locked holdout once (needs `--confirm-frozen` and a clean git tree) |
 | `report` | 7 | Build report tables and plots |
 
-`download`, `build-parquet`, `build-manifest`, `quality-report` and `build-levels` work. The commands in the table from `detect-events` down are still stubs that raise `NotImplementedError`.
+`download`, `build-parquet`, `build-manifest`, `quality-report`, `build-levels`, `detect-events`, `validate-proxy` and `event-study` work. The commands in the table from `backtest` down are still stubs that raise `NotImplementedError`.
 
 ## Stage 0 check: one day of trades
 
@@ -65,3 +66,14 @@ uv run slc quality-report --start 2022-01-01 --end 2026-11-30 --s3
 ```
 
 Add `--market cm --start 2023-06-25 --end 2024-10-14` for the coin-margined validation contracts (metrics and trades only).
+
+## Stage 2: the event study
+
+Development period only; the commands refuse to read past 31 May 2026.
+
+```
+uv run slc detect-events --s3     # event table and control candidates, per asset-month
+uv run slc validate-proxy --s3    # liquidation proxy against coin-margined snapshots
+uv run slc event-study --s3       # controls, RQ1, RQ4, fixed-rule trade, reports/stage2/
+uv run slc build-manifest --s3
+```

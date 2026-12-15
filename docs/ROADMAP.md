@@ -52,18 +52,20 @@ Acceptance criteria:
 
 Goal: answer RQ1 and RQ4, and validate the liquidation proxy.
 
-- [ ] Detect break events using the definitions; write the event table
-- [ ] Draw matched control moments for each event
-- [ ] Compute the outcome measures for events and controls at 5, 15, 60 and 240 minutes
-- [ ] Compare events against controls per asset, level type and direction, with bootstrap CIs and the Benjamini-Hochberg correction
-- [ ] Run the fixed-rule trade on the hardened cost model (a first version of the fill model is enough; Stage 3 finishes it)
-- [ ] Validate the liquidation proxy against coin-margined snapshots for 25 Jun 2023 - 14 Oct 2024
+- [x] Detect break events using the definitions; write the event table
+- [x] Draw matched control moments for each event
+- [x] Compute the outcome measures for events and controls at 5, 15, 60 and 240 minutes
+- [x] Compare events against controls per asset, level type and direction, with bootstrap CIs and the Benjamini-Hochberg correction
+- [x] Run the fixed-rule trade on the hardened cost model (a first version of the fill model is enough; Stage 3 finishes it)
+- [x] Validate the liquidation proxy against coin-margined snapshots for 25 Jun 2023 - 14 Oct 2024
 
 Acceptance criteria:
 
-- [ ] Event table has at least 300 events per asset (fewer means the definitions are too strict: widen the de-duplication rules once and record that in `docs/decisions.md`)
-- [ ] RQ1 and RQ4 results tables and plots committed in `reports/stage2/`
-- [ ] Proxy validation rho reported, and the H2 input chosen by the rule (rho >= 0.5 uses the proxy; otherwise the open-interest drop alone)
+- [x] Event table has at least 300 events per asset (fewer means the definitions are too strict: widen the de-duplication rules once and record that in `docs/decisions.md`)
+- [x] RQ1 and RQ4 results tables and plots committed in `reports/stage2/`
+- [x] Proxy validation rho reported, and the H2 input chosen by the rule (rho >= 0.5 uses the proxy; otherwise the open-interest drop alone)
+
+**Gate outcome (15 Dec 2026): the RQ1 pass criterion is not met.** Level breaks do run further than matched controls, but the fixed-rule trade loses money after costs. The write-up's framing is therefore "how backtesters manufacture alpha", and Stage 4 shrinks to one day. See [reports/stage2/](../reports/stage2/README.md).
 
 Gate (28 Dec 2026, end of week 2). If the RQ1 pass criterion is met, the write-up's framing is "a real microstructure effect, and what agents learn from it." If it is not met, the framing is "how backtesters manufacture alpha." Stage 4 then shrinks to one day (the classifier check only), and Stages 3 and 5 go ahead unchanged.
 
