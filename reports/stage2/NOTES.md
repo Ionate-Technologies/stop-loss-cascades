@@ -31,6 +31,6 @@ In bps the effect is largest for AVAX (29.1) and smallest for BTC (14.4), but th
 The proxy's rank correlation with coin-margined liquidations is 0.07 against the 0.5 threshold, so by the rule H2 uses the open-interest drop alone. Two things the write-up must say:
 
 - The open-interest drop alone tracks liquidations even less (0.01 to 0.03). The rule was fixed in advance and is followed, but the fallback is not a better measure.
-- The peak volume z-score without the open-interest condition does best (0.12 to 0.25). It was not a candidate under the rule and was not used to choose.
+- The peak volume z-score without the open-interest condition does best (0.12 to 0.25). It was not a candidate under the rule and was not used to choose. H2 will report it as a secondary, exploratory measure that does not decide the result; this was declared before H2 was tested.
 
 About 94% of 5-minute windows have no reported liquidation at all, and the snapshot feed is sampled, which caps any rank correlation over all windows. The mechanics were checked: the largest liquidations line up with the largest volume spikes, and same-side volume correlates more than opposite-side volume.
