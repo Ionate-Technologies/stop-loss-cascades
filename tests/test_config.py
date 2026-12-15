@@ -59,6 +59,7 @@ def test_levels(cfg: ProjectConfig) -> None:
     assert levels.swing_4h.bar == "4h"
     assert levels.swing_4h.bars_each_side == 5
     assert levels.round_number.available_from == "always"
+    assert levels.round_number.max_multiple == 1000
 
 
 def test_events(cfg: ProjectConfig) -> None:

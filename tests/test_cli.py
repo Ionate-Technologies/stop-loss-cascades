@@ -12,7 +12,6 @@ from stop_loss_cascades.cli import app
 runner = CliRunner()
 
 STUB_COMMANDS = [
-    "build-levels",
     "detect-events",
     "validate-proxy",
     "backtest",
@@ -21,7 +20,7 @@ STUB_COMMANDS = [
     "evaluate",
     "report",
 ]
-BUILT_COMMANDS = ["download", "build-parquet", "build-manifest", "quality-report"]
+BUILT_COMMANDS = ["download", "build-parquet", "build-manifest", "quality-report", "build-levels"]
 ALL_COMMANDS = [*BUILT_COMMANDS, *STUB_COMMANDS, "holdout"]
 
 

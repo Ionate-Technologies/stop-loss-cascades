@@ -127,6 +127,7 @@ class LevelSpec(_Model):
     bar: str | None = None
     bars_each_side: int | None = None
     confirmation_bars: int | None = None
+    max_multiple: int | None = None
 
 
 class LevelTypes(_Model):
