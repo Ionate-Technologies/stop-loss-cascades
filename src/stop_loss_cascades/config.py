@@ -194,6 +194,8 @@ class ProxyValidationConfig(_Model):
     method: Literal["spearman"]
     min_rho: float
     window_min: int
+    market: Literal["coin_margined"]
+    contracts: dict[str, str]
     start: date
     end: date
     fallback: Literal["open_interest_drop"]
