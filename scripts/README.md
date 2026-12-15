@@ -81,5 +81,7 @@ uv run slc build-manifest --s3
 ## Stage 3: the backtester
 
 ```
+uv run slc backtest --s3          # the fixed rule on the trade tape, every cost setting and flaw
+uv run slc backtest-report --s3   # reports/stage3/
 uv run python scripts/survivorship_universe.py   # prints the C6 universe; copied by hand into configs/assets.yaml
 ```

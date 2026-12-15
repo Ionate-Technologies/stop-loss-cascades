@@ -7,7 +7,7 @@ Development period only, 2022-01-01 to 2026-05-31. The locked holdout was not re
 Pass criterion, set before any data was examined: the median continuation at level breaks exceeds the matched baseline with a bootstrap 95% CI excluding zero, and the fixed-rule trade has a positive mean net return after the hardened cost model.
 
 - **Continuation, 60-minute horizon, all assets pooled:** events 63.32 bps against controls 42.83 bps. Difference 20.50 bps, 95% CI 18.52 to 22.57 (32,189 events, 159,761 controls). Above zero.
-- **Fixed-rule trade after costs:** mean net -16.56 bps per trade, 95% CI -16.94 to -16.19 (27,397 trades). Not positive.
+- **Fixed-rule trade after costs:** mean net -16.40 bps per trade, 95% CI -16.84 to -15.91 (27,519 trades). Not positive.
 - **RQ1 pass criterion: not met.**
 
 Both sides of the comparison are measured from the price at the moment itself (the break threshold for an event, the last price for a control), so neither starts ahead. The plan's own measure, from the level, is 5 bps larger for every event by construction and is reported in `horizons.csv`.
@@ -40,27 +40,27 @@ Labels at the 60-minute horizon: ambiguous 36%, cascade 37%, reversal 27%. Per a
 
 Short a down-break (long an up-break) with the full $100,000 reference account; cover once price has given back a set share of the continuation, or at 60 minutes. One position per asset at a time. Costs: taker fee on both orders, a 1-second tape walk capped at 10% of aggressive volume, square-root impact, and funding.
 
-The exit share was chosen on 2022-01-01 to 2023-12-31 only (fold 1's training period): **r25** (mean net -19.33 bps there). All settings tried are in `fixed_rule_choice.csv`.
+The exit share was chosen on 2022-01-01 to 2023-12-31 only (fold 1's training period): **r25** (mean net -19.35 bps there). All settings tried are in `fixed_rule_choice.csv`.
 
 | Period | Scope | Trades | Mean net (bps) | 95% CI | Mean gross (bps) | Hit rate | Total net (USD) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Whole development period | All assets | 27,397 | -16.56 | -16.94 to -16.19 | 0.03 | 9% | -4,537,101 |
-| Whole development period | AVAXUSDT | 6,591 | -24.94 | -26.04 to -23.91 | 0.88 | 16% | -1,643,510 |
-| Whole development period | BTCUSDT | 9,211 | -11.82 | -12.02 to -11.61 | -0.11 | 5% | -1,088,407 |
-| Whole development period | ETHUSDT | 6,733 | -13.58 | -13.90 to -13.26 | -0.62 | 7% | -914,035 |
-| Whole development period | SOLUSDT | 4,862 | -18.33 | -19.07 to -17.60 | 0.02 | 11% | -891,149 |
-| Choosing period | All assets | 10,227 | -19.33 | -20.03 to -18.62 | -0.51 | 12% | -1,976,682 |
-| Choosing period | AVAXUSDT | 3,083 | -26.60 | -28.32 to -24.91 | 0.50 | 17% | -819,957 |
-| Choosing period | BTCUSDT | 2,833 | -13.12 | -13.62 to -12.63 | -1.03 | 7% | -371,665 |
-| Choosing period | ETHUSDT | 2,608 | -14.80 | -15.34 to -14.23 | -1.28 | 8% | -385,947 |
-| Choosing period | SOLUSDT | 1,703 | -23.44 | -25.07 to -21.82 | -0.29 | 15% | -399,113 |
-| After the choosing period | All assets | 17,170 | -14.91 | -15.29 to -14.54 | 0.35 | 8% | -2,560,420 |
-| After the choosing period | AVAXUSDT | 3,508 | -23.48 | -24.74 to -22.25 | 1.21 | 16% | -823,553 |
-| After the choosing period | BTCUSDT | 6,378 | -11.24 | -11.44 to -11.04 | 0.30 | 4% | -716,742 |
-| After the choosing period | ETHUSDT | 4,125 | -12.80 | -13.18 to -12.43 | -0.20 | 6% | -528,088 |
-| After the choosing period | SOLUSDT | 3,159 | -15.58 | -16.24 to -14.92 | 0.19 | 8% | -492,036 |
+| Whole development period | All assets | 27,519 | -16.40 | -16.84 to -15.91 | 0.27 | 9% | -4,514,215 |
+| Whole development period | AVAXUSDT | 6,620 | -24.27 | -25.79 to -22.35 | 1.87 | 16% | -1,607,005 |
+| Whole development period | BTCUSDT | 9,234 | -11.80 | -12.01 to -11.60 | -0.10 | 5% | -1,090,070 |
+| Whole development period | ETHUSDT | 6,763 | -13.58 | -13.91 to -13.26 | -0.63 | 7% | -918,489 |
+| Whole development period | SOLUSDT | 4,902 | -18.33 | -19.07 to -17.60 | 0.03 | 11% | -898,652 |
+| Choosing period | All assets | 10,268 | -19.35 | -20.05 to -18.65 | -0.51 | 12% | -1,987,209 |
+| Choosing period | AVAXUSDT | 3,102 | -26.62 | -28.38 to -24.94 | 0.51 | 17% | -825,884 |
+| Choosing period | BTCUSDT | 2,836 | -13.12 | -13.62 to -12.62 | -1.03 | 7% | -371,964 |
+| Choosing period | ETHUSDT | 2,619 | -14.81 | -15.35 to -14.24 | -1.29 | 8% | -387,832 |
+| Choosing period | SOLUSDT | 1,711 | -23.47 | -25.10 to -21.86 | -0.30 | 15% | -401,528 |
+| After the choosing period | All assets | 17,251 | -14.65 | -15.15 to -14.03 | 0.73 | 8% | -2,527,006 |
+| After the choosing period | AVAXUSDT | 3,518 | -22.20 | -24.50 to -18.98 | 3.06 | 16% | -781,120 |
+| After the choosing period | BTCUSDT | 6,398 | -11.22 | -11.43 to -11.03 | 0.32 | 4% | -718,106 |
+| After the choosing period | ETHUSDT | 4,144 | -12.81 | -13.19 to -12.44 | -0.21 | 6% | -530,656 |
+| After the choosing period | SOLUSDT | 3,191 | -15.58 | -16.24 to -14.93 | 0.20 | 8% | -497,123 |
 
-After the choosing period, where the exit share was not fitted, the mean net is -14.91 bps (95% CI -15.29 to -14.54).
+After the choosing period, where the exit share was not fitted, the mean net is -14.65 bps (95% CI -15.15 to -14.03).
 
 ![Fixed-rule trade](fixed_rule_cumulative.png)
 
