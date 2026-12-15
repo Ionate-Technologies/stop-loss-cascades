@@ -3,34 +3,41 @@
 This is a simulator over historical trades. "Order" always means a simulated order inside
 the backtester: there is no order-placement code, no exchange client and no API keys.
 
-The engine replays the 1-second and trade tables and applies the latency, tape-walk fill,
-impact add-on, fees and funding from the cost model. Each `Flaw` flag switches one
-behaviour from its hardened form to its naive form:
+Each `Flaw` flag switches one behaviour from its hardened form to its naive form:
 
-- LOOKAHEAD_LEVELS: levels use the day's final high/low instead of data closed before use.
-- FILL_AT_TOUCH: fills at the exact level price instead of a tape walk after latency.
-- NO_SIZE_SLIPPAGE: fill price ignores order size (no participation cap, no impact).
+- LOOKAHEAD_LEVELS: the previous-day level is today's final high/low instead of closed data.
+- FILL_AT_TOUCH: an order sent at a price fills at exactly that price, at once.
+- NO_SIZE_SLIPPAGE: the whole order fills at one price: no participation cap, no impact.
 - NO_COSTS: no taker fees and no funding.
-- BAR_CLOSE_EXEC: executes at the 1-minute bar close instead of the ticks after latency.
-- SURVIVORSHIP: universe is the coins listed today instead of the universe as of each date.
-- OPTIMISTIC_INTRABAR: when stop and target share a bar the target wins instead of tick order.
+- BAR_CLOSE_EXEC: an order fills at the close of the 1-minute bar it was sent in.
+- SURVIVORSHIP: the universe is the coins listed today, on every date.
+- OPTIMISTIC_INTRABAR: when stop and target are hit in the same bar the target wins.
 
-Stage 3 acceptance rule: every flaw proof test passes in hardened mode and fails in its
-flaw mode.
+Impact is kept apart from the tape price, so the price flaws do not also remove the size
+penalty, and each flaw can be measured alone. When several price flaws are on, a touch
+fill comes before a bar-close fill, which comes before the first print.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from typing import TYPE_CHECKING, Literal
+from typing import Literal, NamedTuple
 
-from stop_loss_cascades.backtest.flags import HARDENED, FlawSet
+import numpy as np
 
-if TYPE_CHECKING:
-    import polars as pl
-
-    from stop_loss_cascades.backtest.costs import CostParams
+from stop_loss_cascades.backtest.costs import (
+    CostParams,
+    MarketState,
+    funding_payment_usd,
+    square_root_impact,
+    taker_fee_usd,
+)
+from stop_loss_cascades.backtest.fills import Execution, first_print, tape_walk
+from stop_loss_cascades.backtest.flags import HARDENED, Flaw, FlawSet
+from stop_loss_cascades.backtest.levels import LevelBook
+from stop_loss_cascades.backtest.tape import BAR_MS, Tape
+from stop_loss_cascades.backtest.universe import Universe
 
 
 @dataclass(frozen=True)
@@ -40,7 +47,10 @@ class SimOrder:
     symbol: str
     decision_ts_ms: int
     side: Literal["buy", "sell"]
-    notional_usd: float
+    quantity: float
+    """Order size in base units, always positive."""
+    trigger_price: float | None = None
+    """Price that set the order off (a level, a stop, a target), if any."""
 
 
 @dataclass(frozen=True)
@@ -48,78 +58,210 @@ class Fill:
     """Result of executing a `SimOrder`."""
 
     ts_ms: int
+    """When the last part filled."""
+    side: Literal["buy", "sell"]
     price: float
+    """Average price taken from the tape, before impact."""
     quantity: float
+    impact_fraction: float
     fee_usd: float
-    slippage_bps: float
+
+    @property
+    def signed_quantity(self) -> float:
+        return self.quantity if self.side == "buy" else -self.quantity
+
+    @property
+    def notional_usd(self) -> float:
+        return self.price * self.quantity
+
+    @property
+    def impact_usd(self) -> float:
+        return self.notional_usd * self.impact_fraction
+
+    @property
+    def effective_price(self) -> float:
+        """Price including impact, which always works against the order."""
+        sign = 1 if self.side == "buy" else -1
+        return self.price * (1 + sign * self.impact_fraction)
+
+
+@dataclass(frozen=True)
+class Funding:
+    """Funding history: times (UTC ms, ascending) and rates."""
+
+    ts_ms: np.ndarray
+    rate: np.ndarray
+
+
+NO_FUNDING = Funding(np.array([], dtype=np.int64), np.array([]))
 
 
 @dataclass(frozen=True)
 class BacktestResult:
-    """Output of a backtest run."""
+    """P&L of a run, split by source. Costs are positive; funding received is positive."""
 
     fills: tuple[Fill, ...]
-    net_return_bps: float
-    gross_pnl_usd: float
-    costs_usd: float
+    gross_usd: float
+    fee_usd: float
+    impact_usd: float
+    funding_usd: float
+    capital_usd: float
+
+    @property
+    def net_usd(self) -> float:
+        return self.gross_usd - self.fee_usd - self.impact_usd + self.funding_usd
+
+    @property
+    def net_return_bps(self) -> float:
+        """Net P&L in basis points of the reference capital."""
+        return self.net_usd / self.capital_usd * 10_000
+
+
+class StopTargetHit(NamedTuple):
+    kind: Literal["stop", "target"]
+    ts_ms: int
+    price: float
 
 
 class BacktestEngine:
-    """Backtester over historical trades; behaviour depends on the `flaws` set."""
+    """Backtester over historical trades; behaviour depends on the ``flaws`` set."""
 
-    def __init__(self, costs: CostParams, flaws: FlawSet = HARDENED) -> None:
+    def __init__(
+        self,
+        costs: CostParams,
+        flaws: FlawSet = HARDENED,
+        *,
+        levels: LevelBook | None = None,
+        universe: Universe | None = None,
+    ) -> None:
         self.costs = costs
         self.flaws = flaws
+        self.levels = levels
+        self.universe = universe
+
+    def submit(self, order: SimOrder, tape: Tape, market: MarketState) -> Fill | None:
+        """Execute one simulated order against the tape; None if nothing filled.
+
+        An order may fill only in part (see `fills.tape_walk`).
+        """
+        done = self._execute(order, tape)
+        if done is None:
+            return None
+        impact = 0.0
+        if Flaw.NO_SIZE_SLIPPAGE not in self.flaws:
+            impact = square_root_impact(done.quantity, market, self.costs)
+        fee = 0.0
+        if Flaw.NO_COSTS not in self.flaws:
+            fee = taker_fee_usd(done.price * done.quantity, self.costs)
+        return Fill(done.ts_ms, order.side, done.price, done.quantity, impact, fee)
+
+    def _execute(self, order: SimOrder, tape: Tape) -> Execution | None:
+        at = order.decision_ts_ms
+        if Flaw.FILL_AT_TOUCH in self.flaws and order.trigger_price is not None:
+            return Execution(order.trigger_price, order.quantity, at)
+        if Flaw.BAR_CLOSE_EXEC in self.flaws:
+            close = tape.bar_close(at)
+            return Execution(close, order.quantity, at) if np.isfinite(close) else None
+        model = first_print if Flaw.NO_SIZE_SLIPPAGE in self.flaws else tape_walk
+        return model(tape, order.side == "sell", order.quantity, at, self.costs)
 
     def run(
         self,
         orders: list[SimOrder],
-        trades: pl.DataFrame,
-        bars: pl.DataFrame | None = None,
+        tape: Tape,
+        market: MarketState,
+        funding: Funding = NO_FUNDING,
     ) -> BacktestResult:
-        """Replay simulated orders over the tape and return fills, costs and returns.
+        """Execute orders in time order and settle the account at the tape's last price."""
+        fills: list[Fill] = []
+        position = 0.0
+        limit = self.costs.reference_capital_usd * self.costs.max_position_multiple
+        for order in sorted(orders, key=lambda o: o.decision_ts_ms):
+            wanted = position + (order.quantity if order.side == "buy" else -order.quantity)
+            value = abs(wanted) * tape.price_at(order.decision_ts_ms)
+            if abs(wanted) > abs(position) and value > limit * (1 + 1e-9):
+                raise ValueError(f"order exceeds the maximum position of ${limit:,.0f}")
+            fill = self.submit(order, tape, market)
+            if fill is not None:
+                fills.append(fill)
+                position += fill.signed_quantity
+        return self.settle(fills, tape, funding)
 
-        Rule: event-driven over the 1-second and trade tables; apply every flag in
-        `self.flaws` as documented in the module docstring.
-        """
-        raise NotImplementedError("TODO(Stage 3): event-driven replay of simulated orders")
+    def settle(
+        self, fills: list[Fill], tape: Tape, funding: Funding = NO_FUNDING
+    ) -> BacktestResult:
+        """P&L of a list of fills; anything still open is marked at the last price."""
+        position = sum(f.signed_quantity for f in fills)
+        gross = -sum(f.signed_quantity * f.price for f in fills)
+        if position:
+            gross += position * float(tape.price[-1])
+        return BacktestResult(
+            fills=tuple(fills),
+            gross_usd=gross,
+            fee_usd=sum(f.fee_usd for f in fills),
+            impact_usd=sum(f.impact_usd for f in fills),
+            funding_usd=self._funding_received(fills, tape, funding),
+            capital_usd=self.costs.reference_capital_usd,
+        )
 
-    def submit(self, order: SimOrder, tape: pl.DataFrame) -> Fill:
-        """Execute one simulated order against the tape.
-
-        Rule: hardened = tape-walk fill after 250 ms latency, at most 10% of aggressive
-        volume, plus square-root impact and taker fee. FILL_AT_TOUCH, NO_SIZE_SLIPPAGE,
-        NO_COSTS and BAR_CLOSE_EXEC each replace the matching part with its naive form.
-        """
-        raise NotImplementedError("TODO(Stage 3): execute one simulated order against the tape")
+    def _funding_received(self, fills: list[Fill], tape: Tape, funding: Funding) -> float:
+        """Funding on the position held going into each funding time."""
+        if Flaw.NO_COSTS in self.flaws or not fills or len(funding.ts_ms) == 0:
+            return 0.0
+        first = min(f.ts_ms for f in fills)
+        lo = int(np.searchsorted(funding.ts_ms, first, side="right"))
+        hi = int(np.searchsorted(funding.ts_ms, tape.ts_ms[-1], side="right"))
+        paid = 0.0
+        for at, rate in zip(funding.ts_ms[lo:hi], funding.rate[lo:hi], strict=True):
+            held = sum(f.signed_quantity for f in fills if f.ts_ms < at)
+            paid += funding_payment_usd(held * tape.price_at(int(at)), float(rate))
+        return -paid
 
     def resolve_stop_target(
         self,
-        bar: pl.DataFrame,
-        ticks: pl.DataFrame,
+        tape: Tape,
+        after_ms: int,
+        until_ms: int,
+        *,
+        position: float,
         stop_price: float,
         target_price: float,
-    ) -> Literal["stop", "target", "none"]:
-        """Decide which of stop and target is hit first inside one bar.
+    ) -> StopTargetHit | None:
+        """Which of stop and target is hit first in ``(after_ms, until_ms]``, if either.
 
-        Rule: hardened resolves from tick order (the first print at or beyond either price
-        wins). With OPTIMISTIC_INTRABAR, if both fall inside the bar the target is assumed
-        hit first.
+        Hardened: the first print at or beyond either price. With OPTIMISTIC_INTRABAR the
+        target wins whenever both are hit inside the same 1-minute bar.
         """
-        raise NotImplementedError("TODO(Stage 3): stop versus target order from ticks")
+        part = tape.between(after_ms + 1, until_ms + 1)
+        if position > 0:
+            stopped, reached = part.price <= stop_price, part.price >= target_price
+        else:
+            stopped, reached = part.price >= stop_price, part.price <= target_price
+        any_hit = stopped | reached
+        if not any_hit.any():
+            return None
+        first = int(np.argmax(any_hit))
+        if Flaw.OPTIMISTIC_INTRABAR in self.flaws:
+            same_bar = part.ts_ms // BAR_MS == part.ts_ms[first] // BAR_MS
+            in_bar = reached & same_bar
+            if in_bar.any():
+                return StopTargetHit("target", int(part.ts_ms[np.argmax(in_bar)]), target_price)
+        if stopped[first]:
+            return StopTargetHit("stop", int(part.ts_ms[first]), stop_price)
+        return StopTargetHit("target", int(part.ts_ms[first]), target_price)
 
     def universe_as_of(self, on: date) -> list[str]:
-        """Return the symbols tradable on a date.
+        """Symbols tradable on a date; with SURVIVORSHIP, the coins listed today."""
+        if self.universe is None:
+            raise ValueError("this engine was built without a universe")
+        if Flaw.SURVIVORSHIP in self.flaws:
+            return self.universe.survivors()
+        return self.universe.as_of(on)
 
-        Rule: hardened = universe as of that date, including perpetuals delisted later.
-        With SURVIVORSHIP the universe is the coins listed today, for every date.
-        """
-        raise NotImplementedError("TODO(Stage 3): survivorship-aware universe as of a date")
-
-    def level_value_at(self, level_type: str, symbol: str, ts_ms: int) -> float:
-        """Return a level's value at a timestamp.
-
-        Rule: hardened = computed only from data closed before `ts_ms`. With
-        LOOKAHEAD_LEVELS the day's final high/low is used intraday.
-        """
-        raise NotImplementedError("TODO(Stage 3): level value as seen at a timestamp")
+    def level_value_at(self, level_type: str, side: str, ts_ms: int) -> float | None:
+        """A calendar level's value at a time; LOOKAHEAD_LEVELS uses today's final extreme."""
+        if self.levels is None:
+            raise ValueError("this engine was built without levels")
+        return self.levels.value_at(
+            level_type, side, ts_ms, lookahead=Flaw.LOOKAHEAD_LEVELS in self.flaws
+        )
