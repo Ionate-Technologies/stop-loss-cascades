@@ -76,7 +76,7 @@ The full window was downloaded on 15 Dec 2026. Every zip matched its published s
 
 Two gaps affect the proxy validation only:
 
-- **Coin-margined metrics** are absent for all four contracts from 3 March to early June 2024 (about 97 days each), plus a few single days. The proxy needs open interest, so those days drop out of the validation.
+- **Coin-margined metrics** are absent for all four contracts from early March to early June 2024 (97 to 101 days each), plus a few single days. The proxy needs open interest, so those days drop out of the validation.
 - **Coin-margined snapshots** have no file on scattered days: 6 for BTCUSD_PERP, 4 for ETHUSD_PERP, 23 for SOLUSD_PERP and 77 for AVAXUSD_PERP. TODO(Stage 2): decide whether a day with no file means no liquidations or no data, and state the choice.
 
 ## Data-quality checks
