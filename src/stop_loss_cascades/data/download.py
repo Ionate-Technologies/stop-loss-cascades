@@ -8,14 +8,35 @@ storage untouched, and fetches funding history from the public, unauthenticated
 
 from __future__ import annotations
 
+import json
+import re
+import shutil
 from datetime import date
 from enum import StrEnum
 from pathlib import Path
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
 
 import polars as pl
 
 BASE_URL = "https://data.binance.vision"
 """Root of Binance's public data archive."""
+
+ARCHIVE_PREFIX = "data/futures/um"
+"""Path of the USD-M futures tree under :data:`BASE_URL`."""
+
+FUNDING_URL = "https://fapi.binance.com/fapi/v1/fundingRate"
+"""Public funding-rate history endpoint. It takes no API key."""
+
+FUNDING_PAGE_LIMIT = 1000
+"""Largest page the funding endpoint returns."""
+
+KLINE_INTERVAL = "1m"
+TIMEOUT_SECONDS = 60
+USER_AGENT = "stop-loss-cascades-research"
+
+_SYMBOL = re.compile(r"[A-Z0-9]+")
+_DAILY_ONLY = frozenset({"metrics", "liquidationSnapshot"})
 
 
 class Dataset(StrEnum):
@@ -53,12 +74,52 @@ def archive_url(
 
     Returns:
         The full HTTPS URL under ``futures/um``. Klines use the ``1m`` interval folder.
+
+    Raises:
+        ValueError: If the symbol is not upper-case alphanumeric, or a monthly file is
+            requested for a dataset the archive publishes daily only.
     """
-    raise NotImplementedError("TODO(Stage 0): build futures/um archive URLs incl. .CHECKSUM")
+    if not _SYMBOL.fullmatch(symbol):
+        raise ValueError(f"symbol must be upper-case letters and digits, got {symbol!r}")
+    if frequency is Frequency.MONTHLY and dataset.value in _DAILY_ONLY:
+        raise ValueError(f"{dataset.value} is published as daily files only")
+
+    stamp = day.strftime("%Y-%m-%d" if frequency is Frequency.DAILY else "%Y-%m")
+    if dataset is Dataset.KLINES_1M:
+        folder = f"{dataset.value}/{symbol}/{KLINE_INTERVAL}"
+        name = f"{symbol}-{KLINE_INTERVAL}-{stamp}.zip"
+    else:
+        folder = f"{dataset.value}/{symbol}"
+        name = f"{symbol}-{dataset.value}-{stamp}.zip"
+    url = f"{BASE_URL}/{ARCHIVE_PREFIX}/{frequency.value}/{folder}/{name}"
+    return f"{url}.CHECKSUM" if checksum else url
+
+
+def raw_path(url: str, raw_dir: Path) -> Path:
+    """Where an archive URL is stored under raw storage, mirroring the archive layout.
+
+    Args:
+        url: Archive URL from :func:`archive_url`.
+        raw_dir: Root of raw storage.
+
+    Returns:
+        ``raw_dir`` joined with the URL path after ``data/``.
+
+    Raises:
+        ValueError: If the URL is not under the USD-M tree of the public archive.
+    """
+    root = f"{BASE_URL}/{ARCHIVE_PREFIX}/"
+    relative = url.removeprefix(f"{BASE_URL}/data/")
+    if not url.startswith(root) or ".." in relative.split("/"):
+        raise ValueError(f"not a data.binance.vision futures/um URL: {url}")
+    return raw_dir.joinpath(*relative.split("/"))
 
 
 def download_file(url: str, raw_dir: Path, *, overwrite: bool = False) -> Path:
     """Download one archive zip into raw storage, unmodified.
+
+    The bytes are streamed to a ``.part`` file and renamed once complete, so a
+    half-written download never looks like a finished file.
 
     Args:
         url: Public archive URL from :func:`archive_url`.
@@ -68,7 +129,20 @@ def download_file(url: str, raw_dir: Path, *, overwrite: bool = False) -> Path:
     Returns:
         Path of the stored zip. Callers verify it with ``data.checksum`` afterwards.
     """
-    raise NotImplementedError("TODO(Stage 0): download one raw zip to raw storage")
+    destination = raw_path(url, raw_dir)
+    if destination.exists() and not overwrite:
+        return destination
+
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    partial = destination.with_name(destination.name + ".part")
+    request = Request(url, headers={"User-Agent": USER_AGENT})
+    try:
+        with urlopen(request, timeout=TIMEOUT_SECONDS) as response, partial.open("wb") as out:
+            shutil.copyfileobj(response, out)
+        partial.replace(destination)
+    finally:
+        partial.unlink(missing_ok=True)
+    return destination
 
 
 def fetch_funding_history(symbol: str, start_ms: int, end_ms: int) -> pl.DataFrame:
@@ -83,4 +157,32 @@ def fetch_funding_history(symbol: str, start_ms: int, end_ms: int) -> pl.DataFra
         Frame with ``symbol``, ``funding_time_ms`` (UTC ms) and ``funding_rate``,
         paginating the endpoint until the range is covered.
     """
-    raise NotImplementedError("TODO(Stage 0): page through the public fundingRate endpoint")
+    if not _SYMBOL.fullmatch(symbol):
+        raise ValueError(f"symbol must be upper-case letters and digits, got {symbol!r}")
+
+    times: list[int] = []
+    rates: list[float] = []
+    cursor = start_ms
+    while cursor < end_ms:
+        query = urlencode(
+            {
+                "symbol": symbol,
+                "startTime": cursor,
+                "endTime": end_ms - 1,  # the endpoint's endTime is inclusive
+                "limit": FUNDING_PAGE_LIMIT,
+            }
+        )
+        request = Request(f"{FUNDING_URL}?{query}", headers={"User-Agent": USER_AGENT})
+        with urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+            page = json.load(response)
+        for row in page:
+            times.append(int(row["fundingTime"]))
+            rates.append(float(row["fundingRate"]))
+        if len(page) < FUNDING_PAGE_LIMIT:
+            break
+        cursor = times[-1] + 1
+
+    return pl.DataFrame(
+        {"symbol": [symbol] * len(times), "funding_time_ms": times, "funding_rate": rates},
+        schema={"symbol": pl.String, "funding_time_ms": pl.Int64, "funding_rate": pl.Float64},
+    )

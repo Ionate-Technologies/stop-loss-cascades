@@ -7,7 +7,12 @@ re-downloaded; raw files are never edited.
 
 from __future__ import annotations
 
+import hashlib
+import re
 from pathlib import Path
+
+_CHUNK_BYTES = 1 << 20
+_SHA256_HEX = re.compile(r"[0-9a-fA-F]{64}")
 
 
 def sha256_file(path: Path) -> str:
@@ -19,7 +24,11 @@ def sha256_file(path: Path) -> str:
     Returns:
         Lower-case hex digest.
     """
-    raise NotImplementedError("TODO(Stage 0): chunked sha256 of a file")
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        while chunk := handle.read(_CHUNK_BYTES):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def parse_checksum_file(text: str) -> str:
@@ -30,8 +39,14 @@ def parse_checksum_file(text: str) -> str:
 
     Returns:
         Lower-case hex digest.
+
+    Raises:
+        ValueError: If the first field is not a 64-character hex digest.
     """
-    raise NotImplementedError("TODO(Stage 0): parse '.CHECKSUM' file contents")
+    fields = text.split()
+    if not fields or not _SHA256_HEX.fullmatch(fields[0]):
+        raise ValueError("not a .CHECKSUM file: expected '<sha256>  <filename>'")
+    return fields[0].lower()
 
 
 def verify_zip(zip_path: Path, checksum_path: Path) -> bool:
@@ -44,4 +59,5 @@ def verify_zip(zip_path: Path, checksum_path: Path) -> bool:
     Returns:
         True if the computed sha256 equals the published one, else False.
     """
-    raise NotImplementedError("TODO(Stage 0): compare computed vs published sha256")
+    published = parse_checksum_file(checksum_path.read_text(encoding="utf-8"))
+    return sha256_file(zip_path) == published
