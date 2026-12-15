@@ -72,3 +72,24 @@ def object_exists(client: Any, bucket: str, key: str) -> bool:
 def upload_file(client: Any, local_path: Path, bucket: str, key: str) -> None:
     """Upload one file unchanged (multipart for large files)."""
     client.upload_file(str(local_path), bucket, key)
+
+
+def key_for(local_path: Path, root: Path, prefix: str) -> str:
+    """S3 key for any project file: ``<prefix>/<path relative to root>``."""
+    return f"{prefix.strip('/')}/{local_path.relative_to(root).as_posix()}"
+
+
+def download_file(client: Any, bucket: str, key: str, local_path: Path) -> Path:
+    """Download one object to ``local_path``, creating parent folders."""
+    local_path.parent.mkdir(parents=True, exist_ok=True)
+    client.download_file(bucket, key, str(local_path))
+    return local_path
+
+
+def list_keys(client: Any, bucket: str, key_prefix: str) -> list[str]:
+    """All object keys under ``key_prefix``, sorted."""
+    keys: list[str] = []
+    paginator = client.get_paginator("list_objects_v2")
+    for page in paginator.paginate(Bucket=bucket, Prefix=key_prefix):
+        keys.extend(item["Key"] for item in page.get("Contents", []))
+    return sorted(keys)
