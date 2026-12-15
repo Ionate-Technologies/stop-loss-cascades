@@ -12,7 +12,6 @@ from stop_loss_cascades.cli import app
 runner = CliRunner()
 
 STUB_COMMANDS = [
-    "download",
     "build-levels",
     "detect-events",
     "validate-proxy",
@@ -22,7 +21,7 @@ STUB_COMMANDS = [
     "evaluate",
     "report",
 ]
-ALL_COMMANDS = [*STUB_COMMANDS, "holdout"]
+ALL_COMMANDS = ["download", *STUB_COMMANDS, "holdout"]
 
 
 def test_help_lists_all_commands():
