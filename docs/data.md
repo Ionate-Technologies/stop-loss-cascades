@@ -39,7 +39,7 @@ The proxy is built from trades and open interest for the whole window. It is the
 - If rho >= 0.5, H2 uses the proxy.
 - If rho < 0.5, H2 uses the open-interest drop alone, and the write-up states that limitation.
 
-The result is settled in Stage 2 (TODO(Stage 2): report rho and the chosen H2 input).
+Stage 2 result: rho is 0.07, so H2 uses the open-interest drop alone. That measure tracks liquidations even less (0.01 to 0.03). The peak volume z-score without the open-interest condition (0.12 to 0.25) is reported beside it as a secondary, exploratory measure that does not decide H2.
 
 ## No L2 order book
 

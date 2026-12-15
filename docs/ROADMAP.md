@@ -92,6 +92,7 @@ Goal: answer RQ2 and build the features the RL observation reuses.
 - [ ] Build the feature table at each break time, using only data before the break plus 250 ms latency
 - [ ] Train logistic regression and LightGBM per fold on the cascade-vs-reversal labels, plus the volatility-and-time-only comparison model
 - [ ] Report AUC, Brier score and reliability per fold; SHAP feature importance for LightGBM
+- [ ] Test H2: does continuation grow with the open-interest drop (decides H2), and with the peak volume z-score (secondary, exploratory)
 - [ ] Run the thresholded classifier as a trading baseline on the hardened backtester
 - [ ] Build CascadeEnv and an episode cache: per-event arrays precomputed so the environment steps fast
 
