@@ -22,4 +22,5 @@ levels:
     available_from: after_confirmation
   round_number:
     description: Multiples of the per-asset step; steps come from assets.yaml.
+    max_multiple: 1000  # multiples 1..1000 of the step, fixed so the set never depends on prices
     available_from: always

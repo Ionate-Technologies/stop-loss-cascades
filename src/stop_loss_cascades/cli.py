@@ -407,12 +407,36 @@ def quality_report(
 @app.command("build-levels")
 def build_levels(
     symbol: str | None = SymbolOpt,
-    start: datetime | None = StartOpt,
-    end: datetime | None = EndOpt,
     config_dir: Path = ConfigDirOpt,
+    work_dir: Path = WorkDirOpt,
+    s3: bool = S3Opt,
 ) -> None:
-    """Stage 1: build the level table, each level with an available_from timestamp."""
-    raise NotImplementedError("TODO(Stage 1): build the level table")
+    """Stage 1: build the level table, each level with an available_from timestamp.
+
+    Reads the converted 1m klines of each symbol (all months) and writes one level
+    table per symbol, with a manifest entry.
+    """
+    from stop_loss_cascades.config import load_assets, load_levels
+    from stop_loss_cascades.data import parquet, pipeline
+
+    assets = load_assets(config_dir)
+    steps = assets.round_number_steps
+    max_multiple = load_levels(config_dir).levels.round_number.max_multiple
+    symbols = [symbol] if symbol else list(steps)
+    store = _open_store(work_dir, s3, config_dir)
+    commit = parquet.current_commit()
+    for sym in symbols:
+        if sym not in steps:
+            raise _fail(f"{sym} has no round_number_step in assets.yaml")
+        try:
+            table = pipeline.build_levels_symbol(
+                store, sym, commit, step=steps[sym], max_multiple=max_multiple
+            )
+        except ValueError as exc:
+            raise _fail(str(exc)) from exc
+        counts = table.group_by("level_type").len().sort("level_type")
+        summary = ", ".join(f"{name} {n}" for name, n in counts.iter_rows())
+        typer.echo(f"{sym}: {table.height} levels ({summary})")
 
 
 @app.command("detect-events")

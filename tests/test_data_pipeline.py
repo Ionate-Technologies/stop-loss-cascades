@@ -413,3 +413,43 @@ def test_store_carry_comes_from_the_previous_month(tmp_path):
     carry = pipeline.previous_carry(store, Market.USD_M, "TESTUSDT", DAY1)
     assert carry == quality.DayCarry(last_ts_ms=T0 - 500, last_agg_trade_id=7, last_price=9.5)
     assert pipeline.previous_carry(store, Market.USD_M, "TESTUSDT", date(2023, 12, 1)) is None
+
+
+def test_build_levels_from_converted_klines(tmp_path):
+    header = (
+        "open_time,open,high,low,close,volume,close_time,quote_volume,count,"
+        "taker_buy_volume,taker_buy_quote_volume,ignore"
+    )
+    hour = 3_600_000
+    rows = [
+        f"{T0 + h * hour},100,{100 + h % 24},{90 + h % 24},100,1,"
+        f"{T0 + (h + 1) * hour - 1},1,1,1,1,0"
+        for h in range(72)
+    ]
+    kline_zip = (
+        tmp_path / RAW_UM / "monthly" / "klines" / "TESTUSDT" / "1m" / "TESTUSDT-1m-2024-01.zip"
+    )
+    write_zip(kline_zip, header + "\n" + "\n".join(rows) + "\n")
+    config = make_config(tmp_path)
+    common = ["--symbol", "TESTUSDT", "--work-dir", str(tmp_path)]
+    assert run("build-parquet", "--dataset", "klines", *common).exit_code == 0
+    result = runner.invoke(app, ["build-levels", *common, "--config-dir", str(config)])
+    assert result.exit_code == 0, result.output
+    assert "prev_day 6" in result.output and "round_number 2000" in result.output
+
+    levels = pl.read_parquet(
+        tmp_path / "processed" / "um" / "levels" / "symbol=TESTUSDT" / "levels.parquet"
+    )
+    first = levels.filter(
+        (pl.col("level_type") == "prev_day") & (pl.col("available_from") == T0 + DAY_MS)
+    ).sort("side")
+    assert first["price"].to_list() == [123.0, 90.0]  # high, low of 2024-01-01
+    part = tmp_path / "processed" / "_manifest" / "um" / "levels" / "TESTUSDT" / "all.parquet"
+    assert pl.read_parquet(part)["row_count"].to_list() == [levels.height]
+
+
+def test_build_levels_needs_klines(tmp_path):
+    config = make_config(tmp_path)
+    args = ["build-levels", "--symbol", "TESTUSDT", "--work-dir", str(tmp_path)]
+    result = runner.invoke(app, [*args, "--config-dir", str(config)])
+    assert result.exit_code == 1 and "no converted klines" in result.output

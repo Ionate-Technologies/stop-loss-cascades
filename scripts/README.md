@@ -18,7 +18,7 @@
 | `holdout` | 6 | Run the locked holdout once (needs `--confirm-frozen` and a clean git tree) |
 | `report` | 7 | Build report tables and plots |
 
-`download`, `build-parquet`, `build-manifest` and `quality-report` work. The commands in the table from `build-levels` down are still stubs that raise `NotImplementedError`.
+`download`, `build-parquet`, `build-manifest`, `quality-report` and `build-levels` work. The commands in the table from `detect-events` down are still stubs that raise `NotImplementedError`.
 
 ## Stage 0 check: one day of trades
 
@@ -59,6 +59,7 @@ With `--s3` each step reads its inputs from the bucket, uploads its outputs and 
 uv run slc build-parquet --dataset klines  --start 2021-01-01 --end 2026-11-30 --s3
 uv run slc build-parquet --dataset metrics --start 2022-01-01 --end 2026-11-30 --s3
 uv run slc build-parquet --dataset trades  --start 2022-01-01 --end 2026-11-30 --s3
+uv run slc build-levels --s3
 uv run slc build-manifest --s3
 uv run slc quality-report --start 2022-01-01 --end 2026-11-30 --s3
 ```

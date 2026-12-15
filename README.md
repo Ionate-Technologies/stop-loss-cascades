@@ -59,7 +59,7 @@ All data is free Binance USD-M futures public data: the [Binance public data sit
 
 ## Tests
 
-The passing tests cover configuration loading, the CLI wiring, the downloader, checksum check and aggTrades read-back (offline, against a fake archive), the Parquet conversion, 1-second table and data-quality checks, the declared `CascadeEnv` spaces and the synthetic fixture tape. The proofs that guard the study's validity are strict-xfail placeholders: one per planted flaw (seven), the level-lookahead test, the feature-leakage test and the Gymnasium environment check. Each states the exact assertion it must make and is turned into a passing test by the stage that implements it. Strict mode makes an unexpected pass fail the suite until the marker is removed.
+The passing tests cover configuration loading, the CLI wiring, the downloader, checksum check and aggTrades read-back (offline, against a fake archive), the Parquet conversion, 1-second table and data-quality checks, the level builders, the declared `CascadeEnv` spaces and the synthetic fixture tape. The level-lookahead proof passes as a real test: levels at any time t are identical when built on klines truncated at t, including when minutes are missing at a period boundary. The remaining proofs that guard the study's validity are strict-xfail placeholders: one per planted flaw (seven), the feature-leakage test and the Gymnasium environment check. Each states the exact assertion it must make and is turned into a passing test by the stage that implements it. Strict mode makes an unexpected pass fail the suite until the marker is removed.
 
 ## Documentation
 

@@ -9,6 +9,7 @@ live under one work folder that mirrors the bucket layout::
     processed/<market>/one_second/symbol=<s>/date=<d>/part.parquet
     processed/<market>/klines/symbol=<s>/month=<m>/part.parquet
     processed/<market>/metrics/symbol=<s>/month=<m>/part.parquet
+    processed/um/levels/symbol=<s>/levels.parquet
     processed/_quality/<market>/<s>/<m>.parquet               per-day check results
     processed/_manifest/<market>/<dataset>/<s>/<m>.parquet    manifest parts
     processed/manifest.parquet                                all parts joined
@@ -321,3 +322,26 @@ def load_day_stats(store: Store, market: Market) -> pl.DataFrame:
     if not frames:
         return quality.day_stats_frame([])
     return pl.concat(frames).sort("symbol", "date")
+
+
+def build_levels_symbol(
+    store: Store, symbol: str, commit: str, *, step: float, max_multiple: int | None
+) -> pl.DataFrame:
+    """Build and store the level table of one USD-M symbol from its converted klines."""
+    from stop_loss_cascades.levels.build import ROUND_NUMBER_MAX_MULTIPLE, build_level_table
+
+    klines = load_month_parts(store, Market.USD_M, "klines", symbol)
+    if klines.is_empty():
+        raise ValueError(f"{symbol}: no converted klines found; run build-parquet first")
+    klines = klines.unique("open_time_ms", keep="first").sort("open_time_ms")
+    table = build_level_table(
+        klines,
+        symbol,
+        round_number_step=step,
+        round_number_max_multiple=max_multiple or ROUND_NUMBER_MAX_MULTIPLE,
+    )
+    out = processed_dir(store, Market.USD_M, "levels", symbol) / "levels.parquet"
+    parquet.write_parquet(table, out)
+    part = store.root / PROCESSED / "_manifest" / Market.USD_M.value / "levels" / symbol
+    _finish(store, part / "all.parquet", [out], commit)
+    return table
