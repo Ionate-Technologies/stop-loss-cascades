@@ -62,7 +62,7 @@ Working storage is a private S3 bucket named by `SLC_S3_BUCKET`.
 
 ### The 1-second table
 
-Every second of every day has a row. A second with no trade has zero volume and carries the last traded price forward. Aggressive buy volume is the quantity of trades where the buyer was the taker; aggressive sell volume the converse.
+Every second of every day has a row. A second with no trade has zero volume and carries the last traded price forward. Aggressive buy volume is the quantity of trades where the buyer was the taker; aggressive sell volume the converse. Each second also carries its highest and lowest trade price, its trade count, and the notional of aggressive buys and of aggressive sells, which gives each side's average price for the second.
 
 Open interest and funding are joined backwards in time only. A second sees the latest 5-minute open-interest reading and the latest settled funding rate stamped at or before it, never a later one. An open-interest reading more than 15 minutes old is not carried forward and is left empty.
 

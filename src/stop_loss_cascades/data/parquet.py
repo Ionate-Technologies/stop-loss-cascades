@@ -65,11 +65,20 @@ ONE_SECOND_COLUMNS: tuple[str, ...] = (
     "ts_ms",
     "buy_volume",
     "sell_volume",
+    "buy_notional",
+    "sell_notional",
+    "trade_count",
     "last_price",
+    "high_price",
+    "low_price",
     "open_interest",
     "funding_rate",
 )
-"""Columns of the 1-second aggregate table (``ts_ms`` is the bucket start, UTC ms)."""
+"""Columns of the 1-second aggregate table (``ts_ms`` is the bucket start, UTC ms).
+
+``buy_notional`` and ``sell_notional`` are the sums of price x quantity of aggressive
+buys and sells, so ``notional / volume`` is that side's VWAP for the second.
+``high_price`` and ``low_price`` are null in a second with no trade."""
 
 OPEN_INTEREST_MAX_AGE_MS = 15 * 60 * 1000
 """An open-interest reading older than this is not carried forward (left null)."""
@@ -273,12 +282,14 @@ def build_one_second_table(
 ) -> pl.DataFrame:
     """Aggregate one day of aggTrades into 86,400 one-second buckets.
 
-    Every second of the day gets a row. Volumes are zero in a second with no trade and
-    the last price is carried forward (from ``prev_last_price`` before the first
-    trade). Open interest and funding are joined backwards in time only: a bucket sees
-    the latest 5-minute open-interest reading and the latest settled funding rate
-    stamped at or before the bucket start, never a later one. An open-interest reading
-    more than 15 minutes old is left null.
+    Every second of the day gets a row. Volumes, notionals and the trade count are zero
+    in a second with no trade, the high and low are null, and the last price is carried
+    forward (from ``prev_last_price`` before the first trade).
+
+    Open interest and funding are joined backwards in time only: a bucket sees the
+    latest 5-minute open-interest reading and the latest settled funding rate stamped
+    at or before the bucket start, never a later one. An open-interest reading more
+    than 15 minutes old is left null.
 
     Args:
         trades: The day's aggTrades (:data:`AGG_TRADES_SCHEMA`).
@@ -298,13 +309,27 @@ def build_one_second_table(
         .agg(
             pl.col("qty").filter(~pl.col("is_buyer_maker")).sum().alias("buy_volume"),
             pl.col("qty").filter(pl.col("is_buyer_maker")).sum().alias("sell_volume"),
+            (pl.col("price") * pl.col("qty"))
+            .filter(~pl.col("is_buyer_maker"))
+            .sum()
+            .alias("buy_notional"),
+            (pl.col("price") * pl.col("qty"))
+            .filter(pl.col("is_buyer_maker"))
+            .sum()
+            .alias("sell_notional"),
+            pl.len().cast(pl.Int64).alias("trade_count"),
             pl.col("price").last().alias("last_price"),
+            pl.col("price").max().alias("high_price"),
+            pl.col("price").min().alias("low_price"),
         )
     )
     grid = pl.DataFrame({"ts_ms": pl.int_range(start, start + DAY_MS, SECOND_MS, eager=True)})
     table = grid.join(buckets, on="ts_ms", how="left").with_columns(
         pl.col("buy_volume").fill_null(0.0),
         pl.col("sell_volume").fill_null(0.0),
+        pl.col("buy_notional").fill_null(0.0),
+        pl.col("sell_notional").fill_null(0.0),
+        pl.col("trade_count").fill_null(0),
         pl.col("last_price").forward_fill(),
     )
     if prev_last_price is not None:
