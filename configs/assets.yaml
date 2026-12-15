@@ -39,8 +39,31 @@ datasets:
     source: binance_rest
     endpoint: fundingRate  # public endpoint, no API key
 
-# TODO: the 20 largest USD-M perpetuals by volume on 1 Jan 2022, including any delisted since; list to be fixed in Stage 3. Used only by the RQ3 survivorship ablation (C6).
-survivorship_universe: null
+# The 20 largest USD-M perpetuals by quote volume on 1 Jan 2022, largest first, including
+# those delisted since. Built by scripts/survivorship_universe.py on 2026-12-15.
+# listed_on: first day in the archive. delisted_on: first day with no traded volume.
+# Used only by the RQ3 survivorship ablation (C6).
+survivorship_universe:
+  - {symbol: BTCUSDT, listed_on: 2019-12-31}
+  - {symbol: ETHUSDT, listed_on: 2019-12-31}
+  - {symbol: ATOMUSDT, listed_on: 2020-02-07}
+  - {symbol: FTMUSDT, listed_on: 2020-09-24, delisted_on: 2025-01-07}
+  - {symbol: LUNAUSDT, listed_on: 2021-01-28, delisted_on: 2022-05-13}
+  - {symbol: CRVUSDT, listed_on: 2020-09-01}
+  - {symbol: BTCBUSD, listed_on: 2021-01-12, delisted_on: 2023-12-12}
+  - {symbol: SANDUSDT, listed_on: 2021-01-25}
+  - {symbol: AVAXUSDT, listed_on: 2020-09-23}
+  - {symbol: MATICUSDT, listed_on: 2020-10-22, delisted_on: 2024-09-05}
+  - {symbol: SUSHIUSDT, listed_on: 2020-09-04}
+  - {symbol: DOTUSDT, listed_on: 2020-08-22}
+  - {symbol: SOLUSDT, listed_on: 2020-09-14}
+  - {symbol: NEARUSDT, listed_on: 2020-10-15}
+  - {symbol: SXPUSDT, listed_on: 2020-07-21, delisted_on: 2025-12-06}
+  - {symbol: ADAUSDT, listed_on: 2020-01-31}
+  - {symbol: YFIUSDT, listed_on: 2020-08-31}
+  - {symbol: BNBUSDT, listed_on: 2020-02-10}
+  - {symbol: CHRUSDT, listed_on: 2021-03-12}
+  - {symbol: 1000SHIBUSDT, listed_on: 2021-05-10}
 
 # Data-quality rules (plan: Stage 1). A day failing an applied check is excluded.
 quality:

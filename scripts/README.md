@@ -77,3 +77,9 @@ uv run slc validate-proxy --s3    # liquidation proxy against coin-margined snap
 uv run slc event-study --s3       # controls, RQ1, RQ4, fixed-rule trade, reports/stage2/
 uv run slc build-manifest --s3
 ```
+
+## Stage 3: the backtester
+
+```
+uv run python scripts/survivorship_universe.py   # prints the C6 universe; copied by hand into configs/assets.yaml
+```

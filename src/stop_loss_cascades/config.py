@@ -104,11 +104,17 @@ class QualityConfig(_Model):
     keep_days: tuple[KeepDayConfig, ...] = ()
 
 
+class ListingConfig(_Model):
+    symbol: str
+    listed_on: date
+    delisted_on: date | None = None
+
+
 class AssetsConfig(_Model):
     symbols: tuple[SymbolConfig, ...]
     window: WindowConfig
     datasets: DatasetsConfig
-    survivorship_universe: tuple[str, ...] | None = None
+    survivorship_universe: tuple[ListingConfig, ...]
     quality: QualityConfig
     storage: StorageConfig
 

@@ -39,7 +39,7 @@ def test_assets(cfg: ProjectConfig) -> None:
     assert liq.path == "futures/cm"
     assert liq.validation_only
     assert cfg.assets.datasets.klines.interval == "1m"
-    assert cfg.assets.survivorship_universe is None
+    assert len(cfg.assets.survivorship_universe) == 20
     assert cfg.assets.quality.gap_rule == {"um": True, "cm": False}
     kept = cfg.assets.quality.keep_days[0]
     assert (kept.symbol, kept.date, kept.check) == (
@@ -185,3 +185,15 @@ def test_variant_flaw_mismatch_rejected(tmp_path: Path) -> None:
     )
     with pytest.raises(ValidationError):
         load_variant("C2", copy)
+
+
+def test_survivorship_universe_knows_when_coins_died() -> None:
+    from datetime import date
+
+    from stop_loss_cascades.backtest.universe import Universe
+
+    universe = Universe.from_config(load_config().assets)
+    assert len(universe.as_of(date(2022, 1, 1))) == 20
+    assert "LUNAUSDT" in universe.as_of(date(2022, 5, 12))
+    assert "LUNAUSDT" not in universe.as_of(date(2022, 5, 13))
+    assert len(universe.survivors()) == 15

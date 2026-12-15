@@ -4,6 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from stop_loss_cascades.config import AssetsConfig
 
 
 @dataclass(frozen=True)
@@ -24,6 +28,15 @@ class Universe:
     """A set of perpetuals, including those delisted since."""
 
     listings: tuple[Listing, ...]
+
+    @classmethod
+    def from_config(cls, assets: AssetsConfig) -> Universe:
+        """The supplementary universe of the survivorship ablation (configs/assets.yaml)."""
+        return cls(
+            tuple(
+                Listing(x.symbol, x.listed_on, x.delisted_on) for x in assets.survivorship_universe
+            )
+        )
 
     def as_of(self, day: date) -> list[str]:
         """Symbols tradable on ``day``."""
