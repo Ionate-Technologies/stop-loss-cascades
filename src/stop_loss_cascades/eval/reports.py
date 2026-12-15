@@ -19,14 +19,20 @@ REPORTS_ROOT = Path("reports")
 
 def report_dir(stage: str, root: Path = REPORTS_ROOT) -> Path:
     """Return (creating if needed) ``reports/<stage>/``."""
-    raise NotImplementedError("TODO(Stage 2): resolve and create reports/<stage>/")
+    path = root / stage
+    path.mkdir(parents=True, exist_ok=True)
+    return path
 
 
 def write_table(table: pl.DataFrame, stage: str, name: str, root: Path = REPORTS_ROOT) -> Path:
     """Write a result table as ``reports/<stage>/<name>.csv`` and return its path."""
-    raise NotImplementedError("TODO(Stage 2): write a results table")
+    path = report_dir(stage, root) / f"{name}.csv"
+    table.write_csv(path, float_precision=6)
+    return path
 
 
 def write_figure(figure: Figure, stage: str, name: str, root: Path = REPORTS_ROOT) -> Path:
     """Save a plot as ``reports/<stage>/<name>.png`` and return its path."""
-    raise NotImplementedError("TODO(Stage 2): write a results plot")
+    path = report_dir(stage, root) / f"{name}.png"
+    figure.savefig(path, dpi=150, bbox_inches="tight")
+    return path

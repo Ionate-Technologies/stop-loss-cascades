@@ -140,6 +140,7 @@ class LevelSpec(_Model):
     bar: str | None = None
     bars_each_side: int | None = None
     confirmation_bars: int | None = None
+    watch_days: int | None = None
     max_multiple: int | None = None
 
 
@@ -201,6 +202,9 @@ class MatchedControlsConfig(_Model):
     same_hour_of_day: bool
     same_sigma_tercile: bool
     move_lookback_min: int
+    move_tolerance: float
+    move_tolerance_bps: float
+    event_exclusion_min: int
     min_level_distance_bps: float
 
 
@@ -229,6 +233,11 @@ class LiquidationProxyConfig(_Model):
     validation: ProxyValidationConfig
 
 
+class FixedRuleConfig(_Model):
+    retracement_grid: tuple[float, ...]
+    choose_on_fold: int
+
+
 class EventsConfig(_Model):
     break_event: BreakConfig
     dedup: DedupConfig
@@ -236,6 +245,7 @@ class EventsConfig(_Model):
     sigma: SigmaConfig
     labels: LabelsConfig
     matched_controls: MatchedControlsConfig
+    fixed_rule: FixedRuleConfig
     liquidation_proxy: LiquidationProxyConfig
 
 
@@ -245,6 +255,7 @@ class EventsConfig(_Model):
 class FillConfig(_Model):
     model: Literal["tape_walk"]
     participation_cap: float
+    window_seconds: int
 
 
 class ImpactConfig(_Model):

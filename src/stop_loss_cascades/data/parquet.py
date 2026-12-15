@@ -272,6 +272,27 @@ def read_metrics_zip(zip_path: Path) -> pl.DataFrame:
     ).sort("ts_ms")
 
 
+def read_liquidation_snapshot_zip(zip_path: Path) -> pl.DataFrame:
+    """Read one raw daily liquidationSnapshot zip.
+
+    Returns:
+        Frame with ``time`` (UTC ms), ``side`` ("BUY"/"SELL"), ``price``,
+        ``average_price``, ``original_quantity``, ``last_fill_quantity`` and
+        ``accumulated_fill_quantity``, in file order.
+    """
+    data, _ = _read_zip_csv(zip_path)
+    frame = pl.read_csv(io.BytesIO(data), has_header=True, infer_schema_length=10_000)
+    return frame.select(
+        pl.col("time").cast(pl.Int64),
+        pl.col("side").cast(pl.String),
+        pl.col("price").cast(pl.Float64),
+        pl.col("average_price").cast(pl.Float64),
+        pl.col("original_quantity").cast(pl.Float64),
+        pl.col("last_fill_quantity").cast(pl.Float64),
+        pl.col("accumulated_fill_quantity").cast(pl.Float64),
+    )
+
+
 def build_one_second_table(
     trades: pl.DataFrame,
     metrics: pl.DataFrame | None,

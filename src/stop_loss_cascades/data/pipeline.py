@@ -113,7 +113,7 @@ def _raw_zip(store: Store, dataset: Dataset, market: Market, symbol: str, day: d
     return raw_path(url, store.root / RAW)
 
 
-def _finish(store: Store, part: Path, outputs: list[Path], commit: str) -> None:
+def finish(store: Store, part: Path, outputs: list[Path], commit: str) -> None:
     """Upload outputs, write and upload the manifest part, then drop local copies."""
     entries = [parquet.manifest_entry(path, store.key(path), commit) for path in outputs]
     for path in outputs:
@@ -135,7 +135,7 @@ def build_klines_month(store: Store, market: Market, symbol: str, month: date, c
     frame = parquet.read_klines_zip(zip_local).sort("open_time_ms")
     out = processed_dir(store, market, "klines", symbol) / f"month={month_label(month)}"
     out = parquet.write_parquet(frame, out / "part.parquet")
-    _finish(store, part, [out], commit)
+    finish(store, part, [out], commit)
     if not had_zip:
         store.discard(zip_local)
     return "built"
@@ -160,7 +160,7 @@ def build_metrics_month(store: Store, market: Market, symbol: str, month: date, 
     frame = pl.concat(frames).unique("ts_ms", keep="first").sort("ts_ms")
     out = processed_dir(store, market, "metrics", symbol) / f"month={month_label(month)}"
     out = parquet.write_parquet(frame, out / "part.parquet")
-    _finish(store, part, [out], commit)
+    finish(store, part, [out], commit)
     return "built"
 
 
@@ -292,7 +292,7 @@ def build_trades_month(
 
     parquet.write_parquet(quality.day_stats_frame(rows), stats_path)
     store.publish(stats_path)
-    _finish(store, part, outputs, commit)
+    finish(store, part, outputs, commit)
     return "built", carry
 
 
@@ -351,5 +351,5 @@ def build_levels_symbol(
     out = processed_dir(store, Market.USD_M, "levels", symbol) / "levels.parquet"
     parquet.write_parquet(table, out)
     part = store.root / PROCESSED / "_manifest" / Market.USD_M.value / "levels" / symbol
-    _finish(store, part / "all.parquet", [out], commit)
+    finish(store, part / "all.parquet", [out], commit)
     return table

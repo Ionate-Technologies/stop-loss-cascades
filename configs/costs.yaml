@@ -11,6 +11,7 @@ latency_ms: 250
 fill:
   model: tape_walk
   participation_cap: 0.10  # at most 10% of aggressive volume
+  window_seconds: 300  # an order still unfilled after this long is cut off
 
 impact:
   model: square_root
