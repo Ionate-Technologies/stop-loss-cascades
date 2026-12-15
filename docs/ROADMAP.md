@@ -23,7 +23,7 @@ Goal: repo, cloud and data access ready.
 - [x] Repository scaffold: uv, ruff, pytest, pre-commit, GitHub Actions, licences
 - [ ] S3 prefix and a CPU EC2 instance for data work, using an IAM role, not keys in the repo
 - [ ] Private Hugging Face dataset repo
-- [ ] `configs/costs.yaml` written, with the taker fee copied from Binance's published USD-M fee schedule and the source link saved beside it
+- [x] `configs/costs.yaml` written, with the taker fee copied from Binance's published USD-M fee schedule and the source link saved beside it
 - [ ] Download scripts for aggTrades, klines, metrics and liquidationSnapshot from data.binance.vision, plus funding from the REST API, all with checksum verification
 
 Acceptance criteria:

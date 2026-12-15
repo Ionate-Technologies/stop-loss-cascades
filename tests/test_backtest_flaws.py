@@ -17,7 +17,7 @@ from stop_loss_cascades.backtest.flags import HARDENED, Flaw, single_flaw
 LEVEL = 100.00
 DECISION_TS_MS = 1_704_067_260_000  # break at 2024-01-01T00:01:00Z in the synthetic tape
 
-# Placeholder test value, not the real fee schedule (set in Stage 0).
+# Same as the base-tier taker fee in configs/costs.yaml.
 COSTS = CostParams(taker_fee_bps=5.0)
 
 
