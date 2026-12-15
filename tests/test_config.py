@@ -84,7 +84,8 @@ def test_events(cfg: ProjectConfig) -> None:
 
 def test_costs(cfg: ProjectConfig) -> None:
     c = cfg.costs
-    assert c.taker_fee_bps is None
+    assert c.taker_fee_bps == 5.0
+    assert c.taker_fee_source is not None and c.taker_fee_source.startswith("https://")
     assert c.latency_ms == 250
     assert c.fill.participation_cap == 0.10
     assert c.impact.y == 1.0

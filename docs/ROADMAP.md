@@ -23,13 +23,13 @@ Goal: repo, cloud and data access ready.
 - [x] Repository scaffold: uv, ruff, pytest, pre-commit, GitHub Actions, licences
 - [x] S3 prefix and a CPU EC2 instance for data work, using an IAM role, not keys in the repo
 - [x] Private Hugging Face dataset repo
-- [ ] `configs/costs.yaml` written, with the taker fee copied from Binance's published USD-M fee schedule and the source link saved beside it
+- [x] `configs/costs.yaml` written, with the taker fee copied from Binance's published USD-M fee schedule and the source link saved beside it
 - [x] Download scripts for aggTrades, klines, metrics and liquidationSnapshot from data.binance.vision, plus funding from the REST API, all with checksum verification
 
 Acceptance criteria:
 
 - [x] CI is green on an empty test suite
-- [ ] One day of BTCUSDT aggTrades downloaded, checksum-verified and read back
+- [x] One day of BTCUSDT aggTrades downloaded, checksum-verified and read back
 - [x] `docs/decisions.md` holds the Decisions table
 
 ## Stage 1: Data pipeline and levels (17-21 Dec 2026)
