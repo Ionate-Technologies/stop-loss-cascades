@@ -24,3 +24,17 @@ uv run slc download --symbol BTCUSDT --start 2024-01-01 --read-back
 ```
 
 This fetches the daily aggTrades zip and its `.CHECKSUM` file into `data/raw/` (gitignored), compares the zip's sha256 with the published one, and prints the row count and time range read back from the zip. A file that fails its checksum is deleted and the command exits with an error. `--dataset` selects `klines`, `metrics`, `liquidationSnapshot` or `fundingRate` instead.
+
+## Stage 1: the full window, into S3
+
+Run on the EC2 data instance, with `SLC_S3_BUCKET` set and the instance role providing access. `--to-s3` uploads each verified file to `s3://$SLC_S3_BUCKET/stop-loss-cascades/raw/`, removes the local copy, and skips files already in the bucket, so an interrupted run can simply be started again. Without `--symbol` every asset in `configs/assets.yaml` is fetched.
+
+```
+uv run slc download --dataset aggTrades --frequency monthly --start 2022-01-01 --end 2026-11-30 --to-s3
+uv run slc download --dataset klines --frequency monthly --start 2021-01-01 --end 2026-11-30 --to-s3
+uv run slc download --dataset metrics --start 2022-01-01 --end 2026-11-30 --to-s3
+uv run slc download --dataset liquidationSnapshot --start 2022-01-01 --end 2024-03-31 --to-s3
+uv run slc download --dataset fundingRate --start 2022-01-01 --end 2026-11-30 --to-s3
+```
+
+A file the archive does not publish is reported as `missing (404)` and the run carries on; the command exits 1 at the end if any were missing.
