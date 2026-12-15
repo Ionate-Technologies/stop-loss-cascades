@@ -128,9 +128,15 @@ def test_one_second_table_is_dense_and_splits_aggressor_sides():
     assert table.height == 86_400
     assert table["ts_ms"][0] == T0 and table["ts_ms"][-1] == T0 + DAY_MS - 1000
     # second 0: one taker buy of 1.0 and one taker sell of 2.0; last price 100.5
-    assert table.row(0)[:4] == (T0, 1.0, 2.0, 100.5)
-    assert table.row(1)[:4] == (T0 + 1000, 0.0, 0.0, 100.5)  # empty second carries the price
-    assert table.row(2)[:4] == (T0 + 2000, 4.0, 0.0, 101.0)
+    first = table.row(0, named=True)
+    assert (first["buy_volume"], first["sell_volume"], first["last_price"]) == (1.0, 2.0, 100.5)
+    assert (first["buy_notional"], first["sell_notional"]) == (100.0, 201.0)
+    assert (first["trade_count"], first["high_price"], first["low_price"]) == (2, 100.5, 100.0)
+    empty = table.row(1, named=True)  # an empty second carries the last price only
+    assert (empty["buy_volume"], empty["trade_count"], empty["last_price"]) == (0.0, 0, 100.5)
+    assert empty["high_price"] is None and empty["low_price"] is None
+    third = table.row(2, named=True)
+    assert (third["buy_volume"], third["buy_notional"], third["last_price"]) == (4.0, 404.0, 101.0)
     assert table["buy_volume"].sum() == 5.0 and table["sell_volume"].sum() == 2.0
     assert table["open_interest"].null_count() == 86_400
     assert table["funding_rate"].null_count() == 86_400
