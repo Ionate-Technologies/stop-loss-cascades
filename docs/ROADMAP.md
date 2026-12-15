@@ -29,7 +29,7 @@ Goal: repo, cloud and data access ready.
 Acceptance criteria:
 
 - [x] CI is green on an empty test suite
-- [ ] One day of BTCUSDT aggTrades downloaded, checksum-verified and read back
+- [x] One day of BTCUSDT aggTrades downloaded, checksum-verified and read back
 - [x] `docs/decisions.md` holds the Decisions table
 
 ## Stage 1: Data pipeline and levels (17-21 Dec 2026)

@@ -1,6 +1,7 @@
 # Hardened-backtester cost, fill and impact model (plan: Cost, fill and liquidation-proxy models).
 # Taker fee: Binance USD-M futures, Regular User (base tier), USDT-margined, no BNB or
 # referral discount. 0.0500% of notional per fill, charged on entry and on exit.
+# Read from the fee table at the source link on 2026-12-15 (maker 0.0200%, taker 0.0500%).
 taker_fee_bps: 5.0
 taker_fee_source: https://www.binance.com/en/fee/futureFee
 
