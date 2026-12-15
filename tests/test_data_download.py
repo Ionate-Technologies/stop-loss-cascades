@@ -18,7 +18,7 @@ import pytest
 from typer.testing import CliRunner
 
 from stop_loss_cascades.cli import app
-from stop_loss_cascades.data import checksum, download
+from stop_loss_cascades.data import checksum, download, storage
 from stop_loss_cascades.data.download import Dataset, Frequency, archive_url
 from stop_loss_cascades.data.parquet import AGG_TRADES_SCHEMA, read_agg_trades_zip
 
@@ -263,6 +263,26 @@ def test_cli_discards_a_file_that_fails_its_checksum(served, tape_csv, tmp_path)
     assert not [p for p in tmp_path.rglob("*") if p.is_file()]
 
 
+def test_cli_downloads_again_after_one_bad_copy(served, tape_csv, tmp_path, monkeypatch):
+    good = make_zip(tape_csv)
+    serve_day(served, good)
+    zip_url = archive_url(Dataset.AGG_TRADES, "BTCUSDT", DAY)
+    real = download.urlopen
+    calls = {"n": 0}
+
+    def flaky(request, timeout=None):
+        if request.full_url == zip_url:
+            calls["n"] += 1
+            if calls["n"] == 1:
+                return io.BytesIO(b"truncated")
+        return real(request, timeout)
+
+    monkeypatch.setattr(download, "urlopen", flaky)
+    result = run_download(tmp_path)
+    assert result.exit_code == 0, result.output
+    assert next(tmp_path.rglob("*.zip")).read_bytes() == good
+
+
 def test_cli_reports_a_missing_archive_file(served, tmp_path):
     result = run_download(tmp_path)
     assert result.exit_code == 1
@@ -282,3 +302,109 @@ def test_cli_rejects_bad_arguments(args):
     result = runner.invoke(app, args)
     assert result.exit_code == 1
     assert "Error:" in result.output
+
+
+def test_cli_lists_missing_files_and_keeps_going(served, tape_csv, tmp_path):
+    serve_day(served, make_zip(tape_csv))
+    result = run_download(tmp_path, "--end", "2024-01-02")
+    assert result.exit_code == 1
+    assert "missing (404)" in result.output and "2024-01-02" in result.output
+    assert "done: 1 verified, 0 already in S3, 1 missing" in result.output
+
+
+def test_cli_monthly_frequency(served, tape_csv, tmp_path):
+    payload = make_zip(tape_csv)
+    sha = hashlib.sha256(payload).hexdigest()
+    for month in (date(2024, 1, 1), date(2024, 2, 1)):
+        args = (Dataset.AGG_TRADES, "BTCUSDT", month, Frequency.MONTHLY)
+        served[archive_url(*args)] = payload
+        served[archive_url(*args, checksum=True)] = f"{sha}  x.zip\n".encode()
+    result = run_download(tmp_path, "--end", "2024-02-10", "--frequency", "monthly")
+    assert result.exit_code == 0, result.output
+    names = sorted(p.name for p in tmp_path.rglob("*.zip"))
+    assert names == ["BTCUSDT-aggTrades-2024-01.zip", "BTCUSDT-aggTrades-2024-02.zip"]
+
+
+def test_cli_rejects_monthly_for_daily_only_dataset():
+    args = ["download", "--start", "2024-01-01", "--dataset", "metrics", "--frequency", "monthly"]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 1
+    assert "no monthly files" in result.output
+
+
+# ------------------------------------------------------------------- retries, S3
+
+
+def test_month_starts():
+    assert download.month_starts(date(2023, 11, 20), date(2024, 2, 1)) == [
+        date(2023, 11, 1),
+        date(2023, 12, 1),
+        date(2024, 1, 1),
+        date(2024, 2, 1),
+    ]
+
+
+def test_download_retries_transient_errors(tmp_path, monkeypatch):
+    url = archive_url(Dataset.AGG_TRADES, "BTCUSDT", DAY)
+    outcomes = [HTTPError(url, 503, "busy", None, None), TimeoutError("slow"), b"ok"]
+
+    def fake_urlopen(request, timeout=None):
+        outcome = outcomes.pop(0)
+        if isinstance(outcome, BaseException):
+            raise outcome
+        return io.BytesIO(outcome)
+
+    monkeypatch.setattr(download, "urlopen", fake_urlopen)
+    assert download.download_file(url, tmp_path).read_bytes() == b"ok"
+    assert outcomes == []
+
+
+class FakeS3:
+    """Stands in for the boto3 client: an in-memory key -> bytes store."""
+
+    def __init__(self) -> None:
+        self.objects: dict[str, bytes] = {}
+
+    def upload_file(self, filename: str, bucket: str, key: str) -> None:
+        assert bucket == "test-bucket"
+        self.objects[key] = Path(filename).read_bytes()
+
+
+@pytest.fixture
+def fake_s3(monkeypatch) -> FakeS3:
+    client = FakeS3()
+    monkeypatch.setenv("SLC_S3_BUCKET", "test-bucket")
+    monkeypatch.setattr(storage, "make_client", lambda region: client)
+    monkeypatch.setattr(storage, "object_exists", lambda c, bucket, key: key in c.objects)
+    return client
+
+
+def test_raw_key_mirrors_local_layout(tmp_path):
+    path = tmp_path / "futures" / "um" / "daily" / "aggTrades" / "BTCUSDT" / "a.zip"
+    key = storage.raw_key(path, tmp_path, "stop-loss-cascades/")
+    assert key == "stop-loss-cascades/raw/futures/um/daily/aggTrades/BTCUSDT/a.zip"
+
+
+def test_cli_uploads_then_skips_what_is_already_in_s3(served, fake_s3, tape_csv, tmp_path):
+    payload = make_zip(tape_csv)
+    serve_day(served, payload)
+    first = run_download(tmp_path, "--to-s3")
+    assert first.exit_code == 0, first.output
+    key = (
+        "stop-loss-cascades/raw/futures/um/daily/aggTrades/BTCUSDT/BTCUSDT-aggTrades-2024-01-01.zip"
+    )
+    assert fake_s3.objects[key] == payload
+    assert f"{key}.CHECKSUM" in fake_s3.objects
+    assert not [p for p in tmp_path.rglob("*") if p.is_file()]  # local copies removed
+
+    served.clear()  # a second run must not touch the archive at all
+    second = run_download(tmp_path, "--to-s3")
+    assert second.exit_code == 0, second.output
+    assert "done: 0 verified, 1 already in S3, 0 missing" in second.output
+
+
+def test_cli_to_s3_needs_the_bucket_variable(monkeypatch, tmp_path):
+    monkeypatch.delenv("SLC_S3_BUCKET", raising=False)
+    result = run_download(tmp_path, "--to-s3")
+    assert result.exit_code == 1
+    assert "SLC_S3_BUCKET" in result.output

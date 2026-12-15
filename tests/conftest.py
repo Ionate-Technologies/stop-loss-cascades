@@ -15,6 +15,7 @@ def no_network(monkeypatch: pytest.MonkeyPatch) -> None:
         raise AssertionError(f"test tried to reach the network: {request.full_url}")
 
     monkeypatch.setattr(download, "urlopen", refuse)
+    monkeypatch.setattr(download, "RETRY_WAIT_SECONDS", 0.0)
 
 
 @pytest.fixture
