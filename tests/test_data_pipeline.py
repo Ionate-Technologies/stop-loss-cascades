@@ -454,3 +454,103 @@ def test_build_levels_needs_klines(tmp_path):
     args = ["build-levels", "--symbol", "TESTUSDT", "--work-dir", str(tmp_path)]
     result = runner.invoke(app, [*args, "--config-dir", str(config)])
     assert result.exit_code == 1 and "no converted klines" in result.output
+
+
+# ------------------------------------------------- repairs and exceptions
+
+
+def test_drop_repeated_trades_keeps_the_first_copy():
+    rows = [
+        (5, 10.0, 1.0, T0 + 10, False),
+        (6, 10.0, 1.0, T0 + 20, False),
+        (7, 11.0, 2.0, T0 + 30, True),
+        (6, 10.0, 1.0, T0 + 20, False),  # exact repeat
+        (7, 11.0, 2.0, T0 + 30, True),  # exact repeat
+        (8, 12.0, 1.0, T0 + 40, False),
+        (8, 12.5, 1.0, T0 + 40, False),  # same id, different price: not a repeat
+    ]
+    repaired, removed = quality.drop_repeated_trades(trades_frame(rows))
+    assert removed == 2
+    assert repaired["agg_trade_id"].to_list() == [5, 6, 7, 8, 8]
+    assert quality.find_duplicate_trade_ids(repaired)["agg_trade_id"].to_list() == [8]
+
+    carry = quality.DayCarry(last_ts_ms=T0 - 1, last_agg_trade_id=6, last_price=10.0)
+    after_carry, removed = quality.drop_repeated_trades(trades_frame(rows), carry)
+    assert removed == 4  # the two exact repeats plus ids 5 and 6 from the day before
+    assert after_carry["agg_trade_id"].to_list() == [7, 8, 8]
+
+
+def test_pipeline_repairs_repeated_trades_and_force_rebuilds(tmp_path):
+    make_raw(tmp_path)
+    doubled = TWO_DAYS[:3] + TWO_DAYS[:3] + TWO_DAYS[3:]
+    trades = (
+        tmp_path / RAW_UM / "monthly" / "aggTrades" / "TESTUSDT" / "TESTUSDT-aggTrades-2024-01.zip"
+    )
+    write_zip(trades, f"{HEADER}\n{trade_rows(doubled)}\n")
+    _, built = build_all(tmp_path)
+    assert built.exit_code == 0, built.output
+
+    base = tmp_path / "processed" / "um"
+    day1 = pl.read_parquet(base / "trades" / "symbol=TESTUSDT" / "date=2024-01-01" / "part.parquet")
+    assert day1["agg_trade_id"].to_list() == [1, 2, 3]
+    seconds = pl.read_parquet(
+        base / "one_second" / "symbol=TESTUSDT" / "date=2024-01-01" / "part.parquet"
+    )
+    assert seconds["buy_volume"].sum() == 5.0  # not doubled
+    stats_path = tmp_path / "processed" / "_quality" / "um" / "TESTUSDT" / "2024-01.parquet"
+    stats = pl.read_parquet(stats_path)
+    assert stats["duplicate_rows_removed"].to_list() == [3, 0]
+    assert stats["duplicate_trade_ids"].to_list() == [0, 0]
+
+    write_zip(trades, f"{HEADER}\n{trade_rows(TWO_DAYS)}\n")  # a corrected raw file
+    common = ["--dataset", "trades", "--symbol", "TESTUSDT", "--work-dir", str(tmp_path)]
+    assert "skipped" in run("build-parquet", *common).output
+    assert "built TESTUSDT trades 2024-01" in run("build-parquet", *common, "--force").output
+    assert pl.read_parquet(stats_path)["duplicate_rows_removed"].to_list() == [0, 0]
+
+
+def clean_row(symbol: str, day: date, **counts: int) -> dict[str, object]:
+    row = quality.check_day(
+        trades_frame([(1, 5.0, 1.0, T0 + DAY_MS - 1_000, False)]), symbol, DAY1, T0
+    )
+    row.update({"date": day, "gaps_over_60s": 0, **counts})
+    return row
+
+
+def test_gap_rule_can_be_switched_off_and_days_kept_by_exception(tmp_path):
+    stats = quality.day_stats_frame(
+        [
+            clean_row("AAA", DAY1, gaps_over_60s=3),
+            clean_row("AAA", DAY2, price_outliers=7),
+            clean_row("BBB", DAY1, price_outliers=7, duplicate_trade_ids=1),
+            clean_row("BBB", DAY2, duplicate_rows_removed=40),
+        ]
+    )
+    windows = {"AAA": (DAY1, DAY2), "BBB": (DAY1, DAY2)}
+    keep = {
+        ("AAA", DAY2): ("price_outliers", "real crash"),
+        ("BBB", DAY1): ("price_outliers", "real crash"),
+    }
+
+    strict = quality.day_qualities(stats, windows)
+    assert [r.excluded for r in strict] == [True, True, True, False]
+
+    relaxed = quality.day_qualities(stats, windows, gap_rule=False, keep_days=keep)
+    assert [r.excluded for r in relaxed] == [False, False, True, False]
+    # an exception waives one named check only: BBB day 1 still fails on duplicates
+    assert [r.kept_by_exception for r in relaxed] == [False, True, False, False]
+
+    report = quality.write_quality_report(relaxed, tmp_path / "q.md", title="Q", gap_rule=False)
+    text = report.read_text(encoding="utf-8")
+    assert "does not exclude a day here" in text
+    assert "| AAA | 2024-01-02 | price_outliers | 7 | real crash |" in text
+    assert "| BBB | 2024-01-02 | 40 |  |" in text
+    assert "| AAA | 2 | 0 | 0 | 1 | 0 | 1 | 0 | 1 |" in text
+    assert pl.read_csv(tmp_path / "q_excluded_days.csv")["symbol"].to_list() == ["BBB"]
+
+
+def test_older_day_stats_files_gain_the_new_column():
+    old = quality.day_stats_frame([clean_row("AAA", DAY1)]).drop("duplicate_rows_removed")
+    current = quality.with_current_columns(old)
+    assert current.columns == list(quality.DAY_STATS_SCHEMA)
+    assert current["duplicate_rows_removed"].to_list() == [0]

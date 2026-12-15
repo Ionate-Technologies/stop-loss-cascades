@@ -297,6 +297,7 @@ def build_parquet(
     config_dir: Path = ConfigDirOpt,
     work_dir: Path = WorkDirOpt,
     s3: bool = S3Opt,
+    force: bool = typer.Option(False, "--force", help="trades only: rebuild built months."),
 ) -> None:
     """Stage 1: convert verified raw zips to Parquet, one symbol-month at a time.
 
@@ -345,6 +346,7 @@ def build_parquet(
                         metrics=metrics,
                         funding=funding,
                         carry=carry,
+                        force=force,
                     )
             except ValueError as exc:
                 raise _fail(f"{sym} {dataset} {month:%Y-%m}: {exc}") from exc
@@ -385,21 +387,25 @@ def quality_report(
     s3: bool = S3Opt,
 ) -> None:
     """Stage 1: write the data-quality report and the list of excluded days."""
+    from stop_loss_cascades.config import load_assets
     from stop_loss_cascades.data import download as download_mod
     from stop_loss_cascades.data import pipeline, quality
 
     if start is None or end is None:
         raise _fail("--start and --end are required (YYYY-MM-DD)")
     symbols = _market_symbols(market, None, config_dir)
+    rules = load_assets(config_dir).quality
+    gap_rule = rules.gap_rule.get(market, True)
+    keep_days = {(k.symbol, k.date): (k.check, k.reason) for k in rules.keep_days}
     store = _open_store(work_dir, s3, config_dir)
     stats = pipeline.load_day_stats(store, download_mod.Market(market))
     if stats.is_empty():
         raise _fail("no quality results found; run build-parquet --dataset trades first")
     windows = {sym: (start.date(), end.date()) for sym in symbols}
-    results = quality.day_qualities(stats, windows)
+    results = quality.day_qualities(stats, windows, gap_rule=gap_rule, keep_days=keep_days)
     label = "USD-M study assets" if market == "um" else "coin-margined validation contracts"
     title = f"Data quality: {label}, {start:%Y-%m-%d} to {end:%Y-%m-%d}"
-    path = quality.write_quality_report(results, out, title=title)
+    path = quality.write_quality_report(results, out, title=title, gap_rule=gap_rule)
     excluded = sum(r.excluded for r in results)
     typer.echo(f"wrote {path}: {excluded} of {len(results)} symbol-days excluded")
 

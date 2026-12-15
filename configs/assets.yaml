@@ -42,6 +42,17 @@ datasets:
 # TODO: the 20 largest USD-M perpetuals by volume on 1 Jan 2022, including any delisted since; list to be fixed in Stage 3. Used only by the RQ3 survivorship ablation (C6).
 survivorship_universe: null
 
+# Data-quality rules (plan: Stage 1). A day failing an applied check is excluded.
+quality:
+  gap_rule:  # whether a silence of more than 60 seconds between trades excludes the day
+    um: true
+    cm: false  # the coin-margined validation contracts trade thinly; quiet minutes are normal
+  keep_days:  # days kept although a check fails, each with its reason
+    - symbol: AVAXUSDT
+      date: 2025-10-10
+      check: price_outliers
+      reason: Real crash on 10 Oct 2025; the prices are genuine trades, not bad data.
+
 storage:
   s3:
     region: us-east-2

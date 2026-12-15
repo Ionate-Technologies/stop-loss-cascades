@@ -40,6 +40,13 @@ def test_assets(cfg: ProjectConfig) -> None:
     assert liq.validation_only
     assert cfg.assets.datasets.klines.interval == "1m"
     assert cfg.assets.survivorship_universe is None
+    assert cfg.assets.quality.gap_rule == {"um": True, "cm": False}
+    kept = cfg.assets.quality.keep_days[0]
+    assert (kept.symbol, kept.date, kept.check) == (
+        "AVAXUSDT",
+        date(2025, 10, 10),
+        "price_outliers",
+    )
     assert cfg.assets.storage.s3.region == "us-east-2"
     assert cfg.assets.storage.s3.bucket_env == "SLC_S3_BUCKET"
     assert cfg.assets.storage.hf_dataset_repo == "Ionate-Technologies/stop-loss-cascades"
