@@ -36,6 +36,7 @@ DAY_STATS_SCHEMA: dict[str, pl.DataType] = {
     "duplicate_trade_ids": pl.Int64(),
     "price_outliers": pl.Int64(),
     "missing_agg_trade_ids": pl.Int64(),
+    "duplicate_rows_removed": pl.Int64(),
 }
 """One row per symbol-day: the check counts plus what the next day needs to carry on."""
 
@@ -59,16 +60,30 @@ class DayQuality:
     duplicate_trade_ids: int
     price_outliers: int
     missing: bool
+    waived: frozenset[str] = frozenset()
+    """Checks not applied to this day: by rule (the gap check) or by a named exception."""
+    kept_reason: str | None = None
+    duplicate_rows_removed: int = 0
+
+    @property
+    def failed_checks(self) -> tuple[str, ...]:
+        """Names of the checks this day fails, waived or not."""
+        counts = {
+            "gaps_over_60s": self.gaps_over_60s,
+            "duplicate_trade_ids": self.duplicate_trade_ids,
+            "price_outliers": self.price_outliers,
+        }
+        return tuple(name for name, count in counts.items() if count > 0)
 
     @property
     def excluded(self) -> bool:
-        """A day failing any check is excluded from the study."""
-        return (
-            self.missing
-            or self.gaps_over_60s > 0
-            or self.duplicate_trade_ids > 0
-            or self.price_outliers > 0
-        )
+        """A day that is missing or fails any applied check is excluded from the study."""
+        return self.missing or any(name not in self.waived for name in self.failed_checks)
+
+    @property
+    def kept_by_exception(self) -> bool:
+        """True if a named exception is the only reason the day is not excluded."""
+        return self.kept_reason is not None and not self.excluded
 
 
 def find_gaps(
@@ -143,6 +158,25 @@ def find_missing_days(present: list[date], symbol: str, start: date, end: date) 
     return [day for n in range(span) if (day := start + timedelta(days=n)) not in have]
 
 
+def drop_repeated_trades(
+    trades: pl.DataFrame, prev: DayCarry | None = None
+) -> tuple[pl.DataFrame, int]:
+    """Remove trades the archive repeats, keeping the first copy of each.
+
+    Two kinds of repeat are removed: rows identical in every column to an earlier row,
+    and rows whose ``agg_trade_id`` is at or below the previous day's last id (the
+    start of a day repeating the end of the day before). Two rows that share an id but
+    differ in content are left alone, so the duplicate check still flags them.
+
+    Returns:
+        The repaired frame, in the original order, and the number of rows removed.
+    """
+    repaired = trades.unique(maintain_order=True)
+    if prev is not None:
+        repaired = repaired.filter(pl.col("agg_trade_id") > prev.last_agg_trade_id)
+    return repaired, trades.height - repaired.height
+
+
 def check_day(
     trades: pl.DataFrame, symbol: str, day: date, day_start_ms: int, prev: DayCarry | None = None
 ) -> dict[str, object]:
@@ -184,12 +218,20 @@ def check_day(
         "duplicate_trade_ids": int(duplicates),
         "price_outliers": find_price_outliers(trades).height,
         "missing_agg_trade_ids": int(missing_ids),
+        "duplicate_rows_removed": 0,
     }
 
 
 def day_stats_frame(rows: list[dict[str, object]]) -> pl.DataFrame:
     """Build a typed day-stats frame from :func:`check_day` rows."""
     return pl.DataFrame(rows, schema=DAY_STATS_SCHEMA).sort("symbol", "date")
+
+
+def with_current_columns(stats: pl.DataFrame) -> pl.DataFrame:
+    """Add any day-stats column an older file lacks (as zero) and fix the column order."""
+    missing = [name for name in DAY_STATS_SCHEMA if name not in stats.columns]
+    stats = stats.with_columns(pl.lit(0, DAY_STATS_SCHEMA[name]).alias(name) for name in missing)
+    return stats.select(list(DAY_STATS_SCHEMA))
 
 
 def carry_from(stats: pl.DataFrame) -> DayCarry | None:
@@ -200,19 +242,32 @@ def carry_from(stats: pl.DataFrame) -> DayCarry | None:
     return DayCarry(last["last_ts_ms"], last["last_agg_trade_id"], last["last_price"])
 
 
-def day_qualities(stats: pl.DataFrame, windows: dict[str, tuple[date, date]]) -> list[DayQuality]:
+def day_qualities(
+    stats: pl.DataFrame,
+    windows: dict[str, tuple[date, date]],
+    *,
+    gap_rule: bool = True,
+    keep_days: dict[tuple[str, date], tuple[str, str]] | None = None,
+) -> list[DayQuality]:
     """Turn day stats into one :class:`DayQuality` per symbol-day, missing days included.
 
     Args:
         stats: Day stats for any number of symbols.
         windows: Expected first and last day per symbol; days outside it are ignored.
+        gap_rule: Whether a gap over 60 seconds excludes a day. Off for thinly traded
+            contracts, where a quiet minute is normal.
+        keep_days: Exceptions, ``(symbol, day) -> (check name, reason)``: that check
+            does not exclude that day.
     """
+    keep_days = keep_days or {}
+    always_waived = frozenset() if gap_rule else frozenset({"gaps_over_60s"})
     results: list[DayQuality] = []
     for symbol, (start, end) in sorted(windows.items()):
         rows = stats.filter(
             (pl.col("symbol") == symbol) & pl.col("date").is_between(start, end, closed="both")
         )
         for row in rows.iter_rows(named=True):
+            check, reason = keep_days.get((symbol, row["date"]), (None, None))
             results.append(
                 DayQuality(
                     symbol=symbol,
@@ -221,6 +276,9 @@ def day_qualities(stats: pl.DataFrame, windows: dict[str, tuple[date, date]]) ->
                     duplicate_trade_ids=row["duplicate_trade_ids"],
                     price_outliers=row["price_outliers"],
                     missing=False,
+                    waived=always_waived | ({check} if check else set()),
+                    kept_reason=reason,
+                    duplicate_rows_removed=row.get("duplicate_rows_removed") or 0,
                 )
             )
         for day in find_missing_days(rows["date"].to_list(), symbol, start, end):
@@ -253,10 +311,14 @@ def excluded_days_frame(results: list[DayQuality]) -> pl.DataFrame:
     return pl.DataFrame(rows, schema=schema).sort("symbol", "date")
 
 
-def write_quality_report(results: list[DayQuality], out_path: Path, *, title: str) -> Path:
+def write_quality_report(
+    results: list[DayQuality], out_path: Path, *, title: str, gap_rule: bool = True
+) -> Path:
     """Write the quality report: a summary per symbol and every excluded symbol-day.
 
     The excluded days are also written beside it as ``<name>_excluded_days.csv``.
+    Days kept by a named exception and days repaired by removing repeated trades are
+    listed in their own sections.
 
     Returns:
         Path of the written Markdown report, intended to be committed.
@@ -265,19 +327,26 @@ def write_quality_report(results: list[DayQuality], out_path: Path, *, title: st
     out_path.parent.mkdir(parents=True, exist_ok=True)
     excluded.write_csv(out_path.with_name(out_path.stem + "_excluded_days.csv"))
 
+    gap_note = (
+        ""
+        if gap_rule
+        else " The gap check is reported but does not exclude a day here: these "
+        "contracts trade thinly and a quiet minute is normal."
+    )
     lines = [
         f"# {title}",
         "",
         "Checks per symbol-day on the aggTrades tape: a silence between trades of more "
         f"than {MAX_GAP_SECONDS} seconds, a repeated trade ID, a price more than "
         f"{MAX_PRICE_DEVIATION:.0%} from the median of its minute, and a day with no data. "
-        "A day failing any check is excluded from the study.",
+        "A day failing an applied check is excluded from the study. Trades the archive "
+        "repeats are removed before the checks run." + gap_note,
         "",
         "## Summary",
         "",
         "| Symbol | Days expected | Days excluded | Missing | With gaps | "
-        "With duplicate IDs | With price outliers |",
-        "| --- | --- | --- | --- | --- | --- | --- |",
+        "With duplicate IDs | With price outliers | Repaired | Kept by exception |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for symbol in sorted({r.symbol for r in results}):
         rows = [r for r in results if r.symbol == symbol]
@@ -286,8 +355,42 @@ def write_quality_report(results: list[DayQuality], out_path: Path, *, title: st
             f"| {sum(r.missing for r in rows)} "
             f"| {sum(r.gaps_over_60s > 0 for r in rows)} "
             f"| {sum(r.duplicate_trade_ids > 0 for r in rows)} "
-            f"| {sum(r.price_outliers > 0 for r in rows)} |"
+            f"| {sum(r.price_outliers > 0 for r in rows)} "
+            f"| {sum(r.duplicate_rows_removed > 0 for r in rows)} "
+            f"| {sum(r.kept_by_exception for r in rows)} |"
         )
+
+    kept = [r for r in results if r.kept_by_exception]
+    lines += ["", "## Days kept by exception", ""]
+    if kept:
+        lines += [
+            "| Symbol | Date | Check not applied | Count | Reason |",
+            "| --- | --- | --- | --- | --- |",
+        ]
+        for r in kept:
+            for name in r.failed_checks:
+                if name in r.waived and (gap_rule or name != "gaps_over_60s"):
+                    lines.append(
+                        f"| {r.symbol} | {r.day} | {name} | {getattr(r, name)} | {r.kept_reason} |"
+                    )
+    else:
+        lines.append("None.")
+
+    repaired = [r for r in results if r.duplicate_rows_removed > 0]
+    lines += ["", "## Repaired days", ""]
+    if repaired:
+        lines += [
+            "Repeated trades were removed, keeping the first copy of each.",
+            "",
+            "| Symbol | Date | Rows removed | Still excluded |",
+            "| --- | --- | --- | --- |",
+        ]
+        for r in repaired:
+            still = "yes" if r.excluded else ""
+            lines.append(f"| {r.symbol} | {r.day} | {r.duplicate_rows_removed} | {still} |")
+    else:
+        lines.append("None.")
+
     lines += ["", "## Excluded days", ""]
     if excluded.is_empty():
         lines.append("None.")

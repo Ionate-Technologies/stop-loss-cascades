@@ -92,11 +92,24 @@ class StorageConfig(_Model):
     hf_dataset_repo: str
 
 
+class KeepDayConfig(_Model):
+    symbol: str
+    date: date
+    check: Literal["gaps_over_60s", "duplicate_trade_ids", "price_outliers"]
+    reason: str
+
+
+class QualityConfig(_Model):
+    gap_rule: dict[Literal["um", "cm"], bool]
+    keep_days: tuple[KeepDayConfig, ...] = ()
+
+
 class AssetsConfig(_Model):
     symbols: tuple[SymbolConfig, ...]
     window: WindowConfig
     datasets: DatasetsConfig
     survivorship_universe: tuple[str, ...] | None = None
+    quality: QualityConfig
     storage: StorageConfig
 
     @property

@@ -228,6 +228,7 @@ def build_trades_month(
     metrics: pl.DataFrame | None,
     funding: pl.DataFrame | None,
     carry: quality.DayCarry | None,
+    force: bool = False,
 ) -> tuple[str, quality.DayCarry | None]:
     """Build trades, the 1-second table and the day checks for one symbol-month.
 
@@ -235,13 +236,14 @@ def build_trades_month(
         metrics: All converted metrics for the symbol (for open interest), or None.
         funding: Funding history for the symbol, or None.
         carry: State after the previous month's last trade, if known.
+        force: Rebuild the month even if it is already built.
 
     Returns:
         The status (``built``/``skipped``/``missing``) and the carry for the next month.
     """
     part = manifest_part(store, market, "trades", symbol, month)
     stats_path = quality_part(store, market, symbol, month)
-    if store.exists(part):
+    if store.exists(part) and not force:
         had = stats_path.exists()
         local = store.fetch(stats_path)
         next_carry = quality.carry_from(pl.read_parquet(local)) if local else carry
@@ -266,9 +268,15 @@ def build_trades_month(
     rows: list[dict[str, object]] = []
     outputs: list[Path] = []
     for day, trades_path in day_files.items():
-        trades = pl.read_parquet(trades_path)
+        trades, removed = quality.drop_repeated_trades(pl.read_parquet(trades_path), carry)
+        if trades.is_empty():
+            trades_path.unlink()  # the whole file repeated the day before
+            continue
+        if removed:
+            parquet.write_parquet(trades, trades_path)
         start = parquet.day_start_ms(day)
         rows.append(quality.check_day(trades, symbol, day, start, carry))
+        rows[-1]["duplicate_rows_removed"] = removed
         seconds = parquet.build_one_second_table(
             trades,
             metrics,
@@ -316,7 +324,7 @@ def load_day_stats(store: Store, market: Market) -> pl.DataFrame:
         had = path.exists()
         local = store.fetch(path)
         if local is not None:
-            frames.append(pl.read_parquet(local))
+            frames.append(quality.with_current_columns(pl.read_parquet(local)))
             if not had:
                 store.discard(local)
     if not frames:
