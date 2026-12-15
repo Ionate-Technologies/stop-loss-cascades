@@ -31,8 +31,9 @@ datasets:
     path: futures/um
   liquidation_snapshot:
     source: data.binance.vision
-    path: futures/um
-    archive_end: 2024-03-31  # free archive stops here
+    path: futures/cm  # published for coin-margined contracts only
+    start: 2023-06-25
+    archive_end: 2024-10-14
     validation_only: true
   funding:
     source: binance_rest

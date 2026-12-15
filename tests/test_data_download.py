@@ -19,7 +19,7 @@ from typer.testing import CliRunner
 
 from stop_loss_cascades.cli import app
 from stop_loss_cascades.data import checksum, download, storage
-from stop_loss_cascades.data.download import Dataset, Frequency, archive_url
+from stop_loss_cascades.data.download import Dataset, Frequency, Market, archive_url
 from stop_loss_cascades.data.parquet import AGG_TRADES_SCHEMA, read_agg_trades_zip
 
 DAY = date(2024, 1, 1)
@@ -80,13 +80,24 @@ def test_monthly_and_checksum_urls():
     assert klines == f"{ROOT}/monthly/klines/ETHUSDT/1m/ETHUSDT-1m-2024-01.zip.CHECKSUM"
 
 
+def test_coin_margined_urls():
+    base = "https://data.binance.vision/data/futures/cm"
+    snap = archive_url(Dataset.LIQUIDATION_SNAPSHOT, "BTCUSD_PERP", DAY, market=Market.COIN_M)
+    name = "BTCUSD_PERP-liquidationSnapshot-2024-01-01.zip"
+    assert snap == f"{base}/daily/liquidationSnapshot/BTCUSD_PERP/{name}"
+    trades = archive_url(
+        Dataset.AGG_TRADES, "ETHUSD_PERP", DAY, Frequency.MONTHLY, market=Market.COIN_M
+    )
+    assert trades == f"{base}/monthly/aggTrades/ETHUSD_PERP/ETHUSD_PERP-aggTrades-2024-01.zip"
+
+
 @pytest.mark.parametrize("dataset", [Dataset.METRICS, Dataset.LIQUIDATION_SNAPSHOT])
 def test_daily_only_datasets_reject_monthly(dataset):
     with pytest.raises(ValueError, match="daily files only"):
         archive_url(dataset, "BTCUSDT", DAY, Frequency.MONTHLY)
 
 
-@pytest.mark.parametrize("symbol", ["btcusdt", "BTC/USDT", "../BTCUSDT", ""])
+@pytest.mark.parametrize("symbol", ["btcusdt", "BTC/USDT", "../BTCUSDT", "", "_PERP", "A__B"])
 def test_bad_symbols_rejected(symbol):
     with pytest.raises(ValueError, match="symbol"):
         archive_url(Dataset.AGG_TRADES, symbol, DAY)
@@ -130,10 +141,11 @@ def test_failed_download_leaves_nothing_behind(served, tmp_path):
         "https://example.com/data/futures/um/daily/aggTrades/BTCUSDT/x.zip",
         "https://data.binance.vision/data/spot/daily/aggTrades/BTCUSDT/x.zip",
         "https://data.binance.vision/data/futures/um/../../x.zip",
+        "https://data.binance.vision/data/futures/xx/daily/aggTrades/BTCUSDT/x.zip",
     ],
 )
 def test_download_refuses_urls_outside_the_archive(url, tmp_path):
-    with pytest.raises(ValueError, match="futures/um"):
+    with pytest.raises(ValueError, match="futures URL"):
         download.download_file(url, tmp_path)
 
 
@@ -408,3 +420,28 @@ def test_cli_to_s3_needs_the_bucket_variable(monkeypatch, tmp_path):
     result = run_download(tmp_path, "--to-s3")
     assert result.exit_code == 1
     assert "SLC_S3_BUCKET" in result.output
+
+
+def test_cli_coin_margined_defaults_to_the_validation_contracts(served, tape_csv, tmp_path):
+    payload = make_zip(tape_csv)
+    sha = hashlib.sha256(payload).hexdigest()
+    contracts = ["BTCUSD_PERP", "ETHUSD_PERP", "SOLUSD_PERP", "AVAXUSD_PERP"]
+    for contract in contracts:
+        args = (Dataset.LIQUIDATION_SNAPSHOT, contract, DAY)
+        served[archive_url(*args, market=Market.COIN_M)] = payload
+        served[archive_url(*args, market=Market.COIN_M, checksum=True)] = f"{sha}  x\n".encode()
+    args = ["download", "--market", "cm", "--dataset", "liquidationSnapshot"]
+    result = runner.invoke(app, [*args, "--start", "2024-01-01", "--raw-dir", str(tmp_path)])
+    assert result.exit_code == 0, result.output
+    folders = sorted(p.parent.name for p in tmp_path.rglob("*.zip"))
+    assert folders == sorted(contracts)
+    assert all("cm" in p.parts for p in tmp_path.rglob("*.zip"))
+
+
+def test_cli_has_no_usd_m_snapshots_and_no_coin_margined_funding():
+    snap = runner.invoke(
+        app, ["download", "--dataset", "liquidationSnapshot", "--start", "2024-01-01"]
+    )
+    assert snap.exit_code == 1 and "--market cm" in snap.output
+    funding = ["download", "--dataset", "fundingRate", "--market", "cm", "--start", "2024-01-01"]
+    assert runner.invoke(app, funding).exit_code == 1

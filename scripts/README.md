@@ -33,8 +33,17 @@ Run on the EC2 data instance, with `SLC_S3_BUCKET` set and the instance role pro
 uv run slc download --dataset aggTrades --frequency monthly --start 2022-01-01 --end 2026-11-30 --to-s3
 uv run slc download --dataset klines --frequency monthly --start 2021-01-01 --end 2026-11-30 --to-s3
 uv run slc download --dataset metrics --start 2022-01-01 --end 2026-11-30 --to-s3
-uv run slc download --dataset liquidationSnapshot --start 2022-01-01 --end 2024-03-31 --to-s3
 uv run slc download --dataset fundingRate --start 2022-01-01 --end 2026-11-30 --to-s3
 ```
+
+The liquidation-proxy validation uses coin-margined contracts (see [docs/data.md](../docs/data.md)). `--market cm` fetches them, defaulting to the four validation contracts:
+
+```
+uv run slc download --market cm --dataset liquidationSnapshot --start 2023-06-25 --end 2024-10-14 --to-s3
+uv run slc download --market cm --dataset metrics --start 2023-06-25 --end 2024-10-14 --to-s3
+uv run slc download --market cm --dataset aggTrades --frequency monthly --start 2023-06-25 --end 2024-10-14 --to-s3
+```
+
+`fundingRate` must be run from a machine the endpoint serves; the us-east-2 instance gets HTTP 451.
 
 A file the archive does not publish is reported as `missing (404)` and the run carries on; the command exits 1 at the end if any were missing.

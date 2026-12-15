@@ -10,7 +10,8 @@ All data is free and comes from Binance USD-M futures. Cascades play out in seco
 | klines (1m) | data.binance.vision | Jan 2021 - Nov 2026 (one extra year to seed 52-week levels) | Level construction |
 | metrics | data.binance.vision, futures/um/daily/metrics | Jan 2022 - Nov 2026 | Open interest and long/short ratios |
 | Funding rate | Binance REST fundingRate endpoint | Jan 2022 - Nov 2026 | Funding cost in the hardened backtester; feature |
-| liquidationSnapshot | data.binance.vision, futures/um/daily/liquidationSnapshot | Jan 2022 - Mar 2024 (archive ends 31 Mar 2024) | Validation of the liquidation proxy only |
+| liquidationSnapshot | data.binance.vision, futures/cm/daily/liquidationSnapshot (coin-margined contracts only) | 25 Jun 2023 - 14 Oct 2024 (everything the archive holds) | Validation of the liquidation proxy only |
+| Coin-margined aggTrades and metrics | data.binance.vision, futures/cm | 25 Jun 2023 - 14 Oct 2024 | Building the proxy on the validation contracts only |
 | Listing dates | Binance exchangeInfo + archive file listing | Full window | Asset availability checks |
 
 Assets: BTCUSDT, ETHUSDT, SOLUSDT and AVAXUSDT perpetuals. All four traded throughout the window, so no survivorship filtering is needed for the main set. Survivorship is still tested as a planted flaw on a supplementary universe (see [decisions.md](decisions.md)).
@@ -25,9 +26,13 @@ Open-interest and long/short-ratio data comes from the `metrics` files; their fr
 | Development | 1 Jan 2022 - 31 May 2026 | All exploration, tuning and walk-forward evaluation |
 | Locked holdout | 1 Jun - 30 Nov 2026 | Evaluated once in Stage 6, after every configuration is frozen |
 
-## The 31 March 2024 liquidationSnapshot cutoff
+## Liquidation snapshots: coin-margined only
 
-The free liquidationSnapshot archive ends on 31 March 2024 (see [binance-public-data issue #337](https://github.com/binance/binance-public-data/issues/337)). Snapshots are therefore used only to validate the liquidation proxy over Jan 2022 - Mar 2024. They are never a model input, and nothing after March 2024 depends on them.
+The public archive holds no liquidationSnapshot files for USD-M futures: `futures/um/daily/liquidationSnapshot/` is empty for every symbol (checked 15 Dec 2026). Snapshots are published only for coin-margined contracts, from 25 June 2023 to 14 October 2024.
+
+The liquidation proxy is therefore validated on the coin-margined perpetual matching each study asset: BTCUSD_PERP, ETHUSD_PERP, SOLUSD_PERP and AVAXUSD_PERP. The same proxy is built from each contract's own trades and open interest and compared with that contract's snapshots over the whole available period. Snapshots are never a model input, and nothing in the main study depends on them.
+
+This rests on one assumption, which the write-up states: a proxy that tracks forced flow on the coin-margined perpetual of an asset also tracks it on the USD-M perpetual of the same asset. The two are different contracts with different margin currencies, traders and liquidity, so the validation is indirect evidence, not a direct test.
 
 The proxy is built from trades and open interest for the whole window. It is the peak 1-second aggressive-volume z-score in the 60 seconds after the break, counted only when open interest fell over the 5-minute interval containing the break. Because the snapshot feed is sampled, validation uses Spearman rank correlation between the proxy and snapshot totals over 5-minute windows.
 
@@ -53,7 +58,7 @@ Each versioned table has a manifest recording its file hash, row count and build
 
 ## Downloading
 
-`slc download` fetches daily archive files into raw storage, mirroring the archive's own folder layout, and checks each zip against the sha256 Binance publishes beside it. Raw files are never edited: a file that fails its checksum is deleted and fetched again. aggTrades and klines are taken as monthly files; metrics and liquidationSnapshot exist as daily files only. With `--to-s3`, verified files go straight to the raw prefix of the private bucket. Funding history comes from the public `fundingRate` endpoint, which needs no API key. See [scripts/README.md](../scripts/README.md) for the commands.
+`slc download` fetches daily archive files into raw storage, mirroring the archive's own folder layout, and checks each zip against the sha256 Binance publishes beside it. Raw files are never edited: a file that fails its checksum is deleted and fetched again. aggTrades and klines are taken as monthly files; metrics and liquidationSnapshot exist as daily files only. With `--to-s3`, verified files go straight to the raw prefix of the private bucket. Funding history comes from the public `fundingRate` endpoint, which needs no API key. That endpoint answers HTTP 451 to the EC2 instance in us-east-2, so funding is fetched from a machine outside the restricted region and uploaded with the same command. See [scripts/README.md](../scripts/README.md) for the commands.
 
 ## Data-quality checks
 

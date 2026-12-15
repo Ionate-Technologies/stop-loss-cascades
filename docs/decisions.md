@@ -9,7 +9,7 @@ Any change to a fixed decision or fixed parameter is logged in the change log be
 | Purpose | Historical research only; no live or paper trading | Avoids capital risk and signal-publishing concerns |
 | Team | Solo, about 20 hours a week | Fits a 7-week plan |
 | Data budget | Free data only (Binance public archive and REST API) | Phase 1 does not need paid L2 data |
-| Liquidations | Proxy built from trades and open interest, validated against Binance liquidation snapshots for Jan 2022 - Mar 2024 | Free liquidation archive stops after March 2024 |
+| Liquidations | Proxy built from trades and open interest, validated against Binance liquidation snapshots of the matching coin-margined perpetuals for 25 Jun 2023 - 14 Oct 2024 (changed 2026-12-15, see change log) | The free archive holds snapshots for coin-margined contracts only |
 | Order book | Not used; slippage modelled from trades | No free L2 history |
 | Assets | BTCUSDT, ETHUSDT, SOLUSDT, AVAXUSDT perpetuals | Two deep markets, one mid, one thinner for RQ4 |
 | Window | 1 Jan 2022 - 30 Nov 2026; holdout 1 Jun - 30 Nov 2026 | Covers the 2022 crash, the 2023 range and the 2024-25 trend |
@@ -56,3 +56,4 @@ The entries dated 2026-12-14 are interpretations made while setting up the repos
 | 2026-12-14 | Tooling | Dataframes use polars with pyarrow. PyTorch is pinned to CPU-only wheels. | No GPU is needed for an MLP policy, and CPU wheels avoid multi-gigabyte installs. |
 | 2026-12-14 | Working storage | Private S3 bucket in us-east-2 (same region as the EC2 instances), bucket name supplied via `SLC_S3_BUCKET`. Released datasets go to the Hugging Face dataset repo `Ionate-Technologies/stop-loss-cascades`. | The plan leaves the bucket and region unnamed. Same-region transfer avoids egress cost. |
 | 2026-12-15 | Taker fee | 5 bps (0.0500%) of notional per fill, from the Regular User row of Binance's [USD-M futures fee schedule](https://www.binance.com/en/fee/futureFee). Read from the page on 2026-12-15 (maker 0.0200%, taker 0.0500%). No BNB, referral or VIP discount is applied. One rate is used for the whole 2022 - 2026 window. | The plan fixes the base tier. Ignoring discounts makes costs conservative, and the fee sensitivity runs (0.5x and 2x) cover fee changes over the window. |
+| 2026-12-15 | Liquidation-proxy validation | Validated on BTCUSD_PERP, ETHUSD_PERP, SOLUSD_PERP and AVAXUSD_PERP over 25 Jun 2023 - 14 Oct 2024, in place of USD-M snapshots for Jan 2022 - Mar 2024. The rho >= 0.5 rule and the open-interest-drop fallback are unchanged. | The archive has no USD-M liquidation snapshots; it publishes them for coin-margined contracts only, for that period. The result is indirect evidence for the USD-M proxy, and the write-up says so. |

@@ -42,6 +42,14 @@ liquidation_proxy:
     method: spearman
     min_rho: 0.5
     window_min: 5
-    start: 2022-01-01
-    end: 2024-03-31
+    # The archive has no USD-M liquidation snapshots, so the proxy is validated on the
+    # matching coin-margined perpetuals (study asset -> validation contract).
+    market: coin_margined
+    contracts:
+      BTCUSDT: BTCUSD_PERP
+      ETHUSDT: ETHUSD_PERP
+      SOLUSDT: SOLUSD_PERP
+      AVAXUSDT: AVAXUSD_PERP
+    start: 2023-06-25  # first and last snapshot days in the archive
+    end: 2024-10-14
     fallback: open_interest_drop
