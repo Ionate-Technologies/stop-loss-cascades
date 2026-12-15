@@ -19,6 +19,7 @@ levels:
     bar: 4h
     bars_each_side: 5
     confirmation_bars: 5  # available once the 5th bar after it closes (20 hours later)
+    watch_days: 7  # a swing level is watched for this long after it becomes available
     available_from: after_confirmation
   round_number:
     description: Multiples of the per-asset step; steps come from assets.yaml.

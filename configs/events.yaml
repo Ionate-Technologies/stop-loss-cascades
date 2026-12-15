@@ -30,7 +30,16 @@ matched_controls:
   same_hour_of_day: true
   same_sigma_tercile: true
   move_lookback_min: 60  # same move size over this look-back
+  move_tolerance: 0.20  # "same size": within 20% of the event's move ...
+  move_tolerance_bps: 5  # ... or within 5 bps, whichever is wider
+  event_exclusion_min: 60  # a control may not sit within an hour of an event on the asset
   min_level_distance_bps: 50  # no level within 0.5%
+
+# Fixed-rule trade (plan: Models per stage). Short the break (long an up-break) and cover
+# once price has given back this share of the continuation; otherwise at the horizon.
+fixed_rule:
+  retracement_grid: [0.25, 0.5, 0.75, 1.0]  # "hold to the horizon" is always tried too
+  choose_on_fold: 1  # the one parameter is chosen on fold 1's training period only
 
 liquidation_proxy:
   bucket_seconds: 1
