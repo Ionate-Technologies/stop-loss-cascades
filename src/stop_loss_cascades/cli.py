@@ -248,6 +248,162 @@ def download(
         raise typer.Exit(code=1)
 
 
+DEFAULT_WORK_DIR = Path("data")
+S3Opt = typer.Option(
+    False,
+    "--s3",
+    help="Read inputs from and write outputs to the private bucket; drop local copies.",
+)
+WorkDirOpt = typer.Option(DEFAULT_WORK_DIR, "--work-dir", help="Work folder (gitignored).")
+MarketOpt = typer.Option("um", "--market", help="um (USD-M) or cm (coin-margined validation).")
+
+
+def _open_store(work_dir: Path, s3: bool, config_dir: Path):
+    """Build the pipeline store, attached to the bucket when ``s3`` is set."""
+    from stop_loss_cascades.config import load_assets
+    from stop_loss_cascades.data import storage
+    from stop_loss_cascades.data.pipeline import Store
+
+    if not s3:
+        return Store(root=work_dir)
+    settings = load_assets(config_dir).storage.s3
+    try:
+        bucket = storage.bucket_from_env(settings.bucket_env)
+    except ValueError as exc:
+        raise _fail(str(exc)) from exc
+    client = storage.make_client(settings.region)
+    return Store(root=work_dir, client=client, bucket=bucket, prefix=settings.prefix)
+
+
+def _market_symbols(market: str, symbol: str | None, config_dir: Path) -> list[str]:
+    from stop_loss_cascades.config import load_assets, load_events
+
+    if market not in ("um", "cm"):
+        raise _fail(f"unknown market {market!r}")
+    if symbol:
+        return [symbol]
+    if market == "cm":
+        return list(load_events(config_dir).liquidation_proxy.validation.contracts.values())
+    return [s.symbol for s in load_assets(config_dir).symbols]
+
+
+@app.command("build-parquet")
+def build_parquet(
+    dataset: str = typer.Option("trades", "--dataset", help="trades, klines or metrics."),
+    market: str = MarketOpt,
+    symbol: str | None = SymbolOpt,
+    start: datetime | None = StartOpt,
+    end: datetime | None = EndOpt,
+    config_dir: Path = ConfigDirOpt,
+    work_dir: Path = WorkDirOpt,
+    s3: bool = S3Opt,
+) -> None:
+    """Stage 1: convert verified raw zips to Parquet, one symbol-month at a time.
+
+    The trades step also builds the 1-second table and the per-day quality checks; it
+    reads the symbol's converted metrics for open interest, so convert metrics first.
+    A month that is already built is skipped.
+    """
+    from stop_loss_cascades.data import download as download_mod
+    from stop_loss_cascades.data import parquet, pipeline
+
+    if dataset not in ("trades", "klines", "metrics"):
+        raise _fail(f"unknown dataset {dataset!r}")
+    if start is None or end is None:
+        raise _fail("--start and --end are required (YYYY-MM-DD)")
+    if end < start:
+        raise _fail("--end is before --start")
+    symbols = _market_symbols(market, symbol, config_dir)
+    store = _open_store(work_dir, s3, config_dir)
+    archive_market = download_mod.Market(market)
+    months = download_mod.month_starts(start.date(), end.date())
+    commit = parquet.current_commit()
+
+    counts: dict[str, int] = {}
+    for sym in symbols:
+        metrics = funding = carry = None
+        if dataset == "trades":
+            metrics = pipeline.load_month_parts(store, archive_market, "metrics", sym)
+            if metrics.is_empty():
+                typer.echo(f"{sym}: no converted metrics found; open interest will be null")
+                metrics = None
+            funding = pipeline.load_funding(store, sym) if market == "um" else None
+            carry = pipeline.previous_carry(store, archive_market, sym, months[0])
+        for month in months:
+            try:
+                if dataset == "klines":
+                    status = pipeline.build_klines_month(store, archive_market, sym, month, commit)
+                elif dataset == "metrics":
+                    status = pipeline.build_metrics_month(store, archive_market, sym, month, commit)
+                else:
+                    status, carry = pipeline.build_trades_month(
+                        store,
+                        archive_market,
+                        sym,
+                        month,
+                        commit,
+                        metrics=metrics,
+                        funding=funding,
+                        carry=carry,
+                    )
+            except ValueError as exc:
+                raise _fail(f"{sym} {dataset} {month:%Y-%m}: {exc}") from exc
+            counts[status] = counts.get(status, 0) + 1
+            typer.echo(f"{status} {sym} {dataset} {month:%Y-%m}")
+    summary = ", ".join(f"{n} {status}" for status, n in sorted(counts.items()))
+    typer.echo(f"done: {summary}")
+
+
+@app.command("build-manifest")
+def build_manifest(
+    config_dir: Path = ConfigDirOpt,
+    work_dir: Path = WorkDirOpt,
+    s3: bool = S3Opt,
+) -> None:
+    """Stage 1: join all manifest parts (file hash, row count, build commit) into one file."""
+    from stop_loss_cascades.data import pipeline
+
+    store = _open_store(work_dir, s3, config_dir)
+    try:
+        manifest = pipeline.build_manifest(store)
+    except ValueError as exc:
+        raise _fail(str(exc)) from exc
+    total = manifest["row_count"].sum()
+    typer.echo(f"manifest: {manifest.height} files, {total} rows")
+
+
+@app.command("quality-report")
+def quality_report(
+    market: str = MarketOpt,
+    start: datetime | None = StartOpt,
+    end: datetime | None = EndOpt,
+    out: Path = typer.Option(
+        Path("reports") / "stage1" / "data_quality.md", "--out", help="Markdown report to write."
+    ),
+    config_dir: Path = ConfigDirOpt,
+    work_dir: Path = WorkDirOpt,
+    s3: bool = S3Opt,
+) -> None:
+    """Stage 1: write the data-quality report and the list of excluded days."""
+    from stop_loss_cascades.data import download as download_mod
+    from stop_loss_cascades.data import pipeline, quality
+
+    if start is None or end is None:
+        raise _fail("--start and --end are required (YYYY-MM-DD)")
+    symbols = _market_symbols(market, None, config_dir)
+    store = _open_store(work_dir, s3, config_dir)
+    stats = pipeline.load_day_stats(store, download_mod.Market(market))
+    if stats.is_empty():
+        raise _fail("no quality results found; run build-parquet --dataset trades first")
+    windows = {sym: (start.date(), end.date()) for sym in symbols}
+    results = quality.day_qualities(stats, windows)
+    label = "USD-M study assets" if market == "um" else "coin-margined validation contracts"
+    title = f"Data quality: {label}, {start:%Y-%m-%d} to {end:%Y-%m-%d}"
+    path = quality.write_quality_report(results, out, title=title)
+    excluded = sum(r.excluded for r in results)
+    typer.echo(f"wrote {path}: {excluded} of {len(results)} symbol-days excluded")
+
+
 @app.command("build-levels")
 def build_levels(
     symbol: str | None = SymbolOpt,

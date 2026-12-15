@@ -52,9 +52,19 @@ Working storage is a private S3 bucket named by `SLC_S3_BUCKET`.
 | Location | Contents |
 | --- | --- |
 | `s3://$SLC_S3_BUCKET/stop-loss-cascades/raw/` | Raw zip files exactly as downloaded, with Binance's checksums verified |
-| `s3://$SLC_S3_BUCKET/stop-loss-cascades/` (other prefixes) | Parquet partitioned by symbol/date, timestamps in UTC milliseconds; event table, level table and run outputs |
+| `.../processed/<market>/trades/symbol=<s>/date=<d>/` | aggTrades as Parquet, one file per UTC day, timestamps in UTC milliseconds |
+| `.../processed/<market>/one_second/symbol=<s>/date=<d>/` | 1-second table: 86,400 rows a day with aggressive buy and sell volume, last price, open interest and funding |
+| `.../processed/<market>/klines/symbol=<s>/month=<m>/` and `.../metrics/...` | 1m klines and 5-minute metrics, one small file per month |
+| `.../processed/_quality/` | Per-day results of the data-quality checks |
+| `.../processed/manifest.parquet` | File hash, row count and build commit of every processed file |
 
-Each versioned table has a manifest recording its file hash, row count and build commit.
+`<market>` is `um` for the study assets and `cm` for the coin-margined validation contracts.
+
+### The 1-second table
+
+Every second of every day has a row. A second with no trade has zero volume and carries the last traded price forward. Aggressive buy volume is the quantity of trades where the buyer was the taker; aggressive sell volume the converse.
+
+Open interest and funding are joined backwards in time only. A second sees the latest 5-minute open-interest reading and the latest settled funding rate stamped at or before it, never a later one. An open-interest reading more than 15 minutes old is not carried forward and is left empty.
 
 ## Downloading
 
@@ -81,7 +91,7 @@ Two gaps affect the proxy validation only:
 
 ## Data-quality checks
 
-Planned for Stage 1 and summarised in a committed report. Any day failing a check is listed and excluded.
+Run per symbol and UTC day while the trades are converted, and summarised in a committed report under `reports/stage1/`. Any day failing a check is listed and excluded.
 
 - Gaps in the trade stream longer than 60 seconds
 - Duplicate trade IDs
