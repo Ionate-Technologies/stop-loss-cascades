@@ -74,14 +74,14 @@ Gate (28 Dec 2026, end of week 2). If the RQ1 pass criterion is met, the write-u
 Goal: one engine with seven flaw flags and complete tests.
 
 - [ ] Implement the event-driven engine on the 1-second and trade tables
-- [ ] Implement the tape-walk fill, impact add-on, fees, funding and latency
-- [ ] Implement the seven flaw flags exactly as specified
-- [ ] Write the seven proof tests, using synthetic tapes in `tests/fixtures/`
+- [x] Implement the tape-walk fill, impact add-on, fees, funding and latency
+- [x] Implement the seven flaw flags exactly as specified
+- [x] Write the seven proof tests, using synthetic tapes in `tests/fixtures/`
 - [ ] Re-run the Stage 2 fixed rule on the final engine; it must match Stage 2 within 5%, or the difference is explained
 
 Acceptance criteria:
 
-- [ ] All seven flaw tests pass in hardened mode and fail in their flaw mode
+- [x] All seven flaw tests pass in hardened mode and fail in their flaw mode
 - [ ] Cost sensitivity runs (fees, latency, Y) complete for the fixed rule
 - [ ] Engine speed: one fold of events for one asset replays in under 10 minutes on the EC2 instance
 
