@@ -242,6 +242,8 @@ class LiquidationProxyConfig(_Model):
 class FixedRuleConfig(_Model):
     retracement_grid: tuple[float, ...]
     choose_on_fold: int
+    chosen_retracement: float
+    """The exit Stage 2 chose on that fold; later stages use it and do not re-tune it."""
 
 
 class EventsConfig(_Model):

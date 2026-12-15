@@ -40,6 +40,7 @@ matched_controls:
 fixed_rule:
   retracement_grid: [0.25, 0.5, 0.75, 1.0]  # "hold to the horizon" is always tried too
   choose_on_fold: 1  # the one parameter is chosen on fold 1's training period only
+  chosen_retracement: 0.25  # Stage 2 result (reports/stage2/fixed_rule_choice.csv)
 
 liquidation_proxy:
   bucket_seconds: 1
