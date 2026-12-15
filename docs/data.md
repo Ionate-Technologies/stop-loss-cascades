@@ -26,6 +26,15 @@ Open-interest and long/short-ratio data comes from the `metrics` files; their fr
 | Development | 1 Jan 2022 - 31 May 2026 | All exploration, tuning and walk-forward evaluation |
 | Locked holdout | 1 Jun - 30 Nov 2026 | Evaluated once in Stage 6, after every configuration is frozen |
 
+## Supplementary universe for the survivorship ablation
+
+The C6 ablation uses the 20 perpetuals in `configs/assets.yaml` (`survivorship_universe`). The 16 outside the main set were downloaded and converted on 16 Dec 2026: trades, open interest and funding from 1 Jan 2022 to 31 May 2026, klines from 2021. A delisted contract stops on its last trading day. Nothing from the holdout period was downloaded.
+
+- Every archive file passed its checksum. Three daily metrics files do not exist in the archive: SANDUSDT 8 and 13 Dec 2023, NEARUSDT 18 Dec 2023.
+- 22,089 asset-days. 119 have no trades in the archive, nearly all on eight dates between 28 Aug and 14 Nov 2022 that the main four assets miss too.
+- Four asset-days hold prices more than 20% from their minute's median: LUNAUSDT on 11 and 12 May 2022 (its collapse), and CRVUSDT and DOTUSDT on 10 Oct 2025 (the crash for which AVAXUSDT was kept).
+- With the 60-second gap rule 5,811 asset-days (26%) would be excluded, up to 80% for CHRUSDT, because these contracts trade thinly. Without it 123 would be. Which rule applies to this set is still open and must be settled before Stage 5.
+
 ## Liquidation snapshots: coin-margined only
 
 The public archive holds no liquidationSnapshot files for USD-M futures: `futures/um/daily/liquidationSnapshot/` is empty for every symbol (checked 15 Dec 2026). Snapshots are published only for coin-margined contracts, from 25 June 2023 to 14 October 2024.
