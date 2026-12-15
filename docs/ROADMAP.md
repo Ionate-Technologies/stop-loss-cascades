@@ -97,6 +97,7 @@ Goal: answer RQ2 and build the features the RL observation reuses.
 - [ ] Test H2: does continuation grow with the open-interest drop (decides H2), and with the peak volume z-score (secondary, exploratory)
 - [ ] Run the thresholded classifier as a trading baseline on the hardened backtester
 - [ ] Build CascadeEnv and an episode cache: per-event arrays precomputed so the environment steps fast
+- [ ] Give the agent the optional stop and target (9 actions; see decisions, 16 Dec 2026) and carry unfinished orders from one step to the next
 
 Acceptance criteria:
 
