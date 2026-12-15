@@ -5,6 +5,9 @@
 | Command | Stage | Purpose |
 | --- | --- | --- |
 | `download` | 0-1 | Download Binance public data with checksum verification |
+| `build-parquet` | 1 | Convert raw zips to Parquet; build the 1-second table and run the quality checks |
+| `build-manifest` | 1 | Join the file hashes and row counts into one manifest |
+| `quality-report` | 1 | Write the data-quality report and the excluded-day list |
 | `build-levels` | 1 | Build the level table |
 | `detect-events` | 2 | Detect break events and draw matched controls |
 | `validate-proxy` | 2 | Validate the liquidation proxy against snapshots |
@@ -15,7 +18,7 @@
 | `holdout` | 6 | Run the locked holdout once (needs `--confirm-frozen` and a clean git tree) |
 | `report` | 7 | Build report tables and plots |
 
-`download` works for single days and date ranges. Every other command is currently a stub that raises `NotImplementedError`.
+`download`, `build-parquet`, `build-manifest` and `quality-report` work. The commands in the table from `build-levels` down are still stubs that raise `NotImplementedError`.
 
 ## Stage 0 check: one day of trades
 
@@ -47,3 +50,17 @@ uv run slc download --market cm --dataset aggTrades --frequency monthly --start 
 `fundingRate` must be run from a machine the endpoint serves; the us-east-2 instance gets HTTP 451.
 
 A file the archive does not publish is reported as `missing (404)` and the run carries on; the command exits 1 at the end if any were missing.
+
+## Stage 1: Parquet, the 1-second table and the quality report
+
+With `--s3` each step reads its inputs from the bucket, uploads its outputs and removes local copies. A month that is already built is skipped, so a stopped run can be started again. Convert metrics before trades: the trades step reads them for open interest.
+
+```
+uv run slc build-parquet --dataset klines  --start 2021-01-01 --end 2026-11-30 --s3
+uv run slc build-parquet --dataset metrics --start 2022-01-01 --end 2026-11-30 --s3
+uv run slc build-parquet --dataset trades  --start 2022-01-01 --end 2026-11-30 --s3
+uv run slc build-manifest --s3
+uv run slc quality-report --start 2022-01-01 --end 2026-11-30 --s3
+```
+
+Add `--market cm --start 2023-06-25 --end 2024-10-14` for the coin-margined validation contracts (metrics and trades only).
