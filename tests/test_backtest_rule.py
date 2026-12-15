@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from datetime import date
 
+import numpy as np
 import polars as pl
 import pytest
 
-from stop_loss_cascades.backtest import build, rule, study
+from stop_loss_cascades.backtest import build, reconcile, rule, study
 from stop_loss_cascades.backtest.costs import CostParams, MarketState
 from stop_loss_cascades.backtest.engine import BacktestEngine, SimOrder
 from stop_loss_cascades.backtest.flags import HARDENED, NAIVE, Flaw
@@ -15,6 +16,9 @@ from stop_loss_cascades.backtest.tape import Tape
 from stop_loss_cascades.config import load_costs
 from stop_loss_cascades.data import parquet, pipeline
 from stop_loss_cascades.data.download import Market
+from stop_loss_cascades.events import fixed_rule
+from stop_loss_cascades.events.params import EventParams
+from stop_loss_cascades.events.seconds import chunk_from_days
 
 COSTS = CostParams(taker_fee_bps=5.0)
 QUIET = MarketState(sigma_daily=0.0, adv_quantity=1e9)
@@ -227,7 +231,7 @@ def test_month_replays_across_midnight_with_the_24_hour_volume(tmp_path) -> None
     assert build_month(store) == "built"
     assert build_month(store) == "skipped"
     out = pipeline.load_month_parts(store, Market.USD_M, "rule_trades", "TESTUSDT")
-    assert out.height == len(rule.scenarios(load_costs()))
+    assert out.height == len(rule.scenarios(load_costs())) + len(reconcile.Step)
     row = out.row(by_predicate=pl.col("scenario") == "hardened", named=True)
     quantity = 100_000 / 99.95
     assert row["exit_ts_ms"] == parquet.day_start_ms(date(2022, 1, 11)) + 2_000
@@ -273,6 +277,95 @@ def test_summary_sequences_trades_per_scenario() -> None:
     assert kept.group_by("scenario").len().sort("scenario")["len"].to_list() == [2, 1]
 
 
+def test_summary_does_not_depend_on_the_order_of_tied_events() -> None:
+    trades = pl.DataFrame(
+        {
+            "event_id": ["a", "b", "c"],
+            "symbol": ["TESTUSDT"] * 3,
+            "ts_ms": [0, 0, 2_000],
+            "scenario": ["x"] * 3,
+            "exit_ts_ms": [5_000, 1_000, 3_000],
+        }
+    )
+    for order in ([0, 1, 2], [1, 0, 2], [2, 1, 0]):
+        assert study.one_position_at_a_time(trades[order])["event_id"].to_list() == ["a"]
+
+
+# ------------------------------------------------------- the walk back to Stage 2
+
+
+def random_day(seed: int) -> pl.DataFrame:
+    rng = np.random.default_rng(seed)
+    n = 60_000
+    ts = np.sort(rng.integers(0, 2 * 3_600_000, n))
+    ts = ts[(ts // 1_000) % 7 != 3]  # leave some seconds without a trade
+    n = len(ts)
+    price = 100 * np.exp(np.cumsum(rng.normal(0, 4e-5, n)))
+    return pl.DataFrame(
+        {
+            "agg_trade_id": range(n),
+            "price": price,
+            "qty": rng.exponential(60, n),
+            "first_trade_id": range(n),
+            "last_trade_id": range(n),
+            "ts_ms": ts + parquet.day_start_ms(date(2022, 1, 1)),
+            "is_buyer_maker": rng.random(n) < 0.5,
+        },
+        schema=parquet.AGG_TRADES_SCHEMA,
+    )
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_last_matching_step_is_the_stage_two_trade(seed: int) -> None:
+    """With orders, signals and prices on the 1-second grid the engine is Stage 2."""
+    trades = random_day(seed)
+    day = date(2022, 1, 1)
+    frame = parquet.build_one_second_table(trades, None, None, day=day, prev_last_price=None)
+    chunk = chunk_from_days("T", day, [frame])
+    tape = Tape.from_frame(trades)
+    down = seed % 2 == 0
+    second = 3_000
+    price = tape.price_at(chunk.ts_of(second))
+    level = price * (1.0004 if down else 0.9996)
+    old = fixed_rule.simulate_trade(
+        chunk, second, level, down, 50.0, 0.25, EventParams(), np.array([]), np.array([])
+    )
+    new = reconcile.run_step(
+        reconcile.Step.SECOND_PRICES, COSTS, "T", tape.between(chunk.ts_of(second), 2**60),
+        chunk.ts_of(second), level, down=down, retracement=0.25,
+        market=MarketState(0.005 * 24**0.5, 1e6),
+    )  # fmt: skip
+    assert old is not None and new is not None
+    entry, cover = new.result.fills
+    assert entry.ts_ms == chunk.ts_of(int(old["entry_index"]))
+    assert cover.ts_ms == chunk.ts_of(int(old["exit_index"]))
+    sign = 1 if down else -1
+    gross = sign * (entry.price - cover.price) / entry.price * 10_000
+    assert gross == pytest.approx(old["gross_bps"] / old["filled_share"], abs=1e-6)
+    assert new.filled_share == pytest.approx(old["filled_share"])
+
+
+def test_steps_change_one_thing_at_a_time() -> None:
+    """Orders wait for the next second first; the signal moves to the grid after that."""
+    tape = tape_of(
+        [
+            (1_100, 99.95, BIG, True),
+            (1_400, 99.0, BIG, True),  # the engine sells here, Stage 2 a second later
+            (2_000, 98.0, BIG, True),
+            (2_100, 96.0, BIG, True),
+            (3_200, 96.5, BIG, False),
+            (3_300, 97.5, BIG, False),
+            (4_000, 98.0, BIG, False),
+        ]
+    )
+    args = {"down": True, "retracement": 0.25, "market": QUIET}
+    step = reconcile.run_step(reconcile.Step.NEXT_SECOND, COSTS, "T", tape, 1_000, 100.0, **args)
+    assert step is not None
+    entry, cover = step.result.fills
+    assert (entry.ts_ms, entry.price) == (2_000, pytest.approx(98.0))
+    assert (cover.ts_ms, cover.price) == (4_000, pytest.approx(98.0))
+
+
 def test_backtest_commands_end_to_end(tmp_path) -> None:
     """Events from Stage 2, trades rebuilt from the same 1-second tape, then the report."""
     from typer.testing import CliRunner
@@ -315,6 +408,9 @@ def test_backtest_commands_end_to_end(tmp_path) -> None:
     stage = out / "stage3"
     table = pl.read_csv(stage / "scenarios.csv")
     assert table["scenario"].n_unique() == 12
+    walk = pl.read_csv(stage / "stage2_walk.csv")
+    steps = walk.filter(pl.col("symbol") == "ALL")["step"].to_list()
+    assert steps == ["hardened", *reconcile.Step]
     pooled = {r["scenario"]: r for r in table.filter(pl.col("symbol") == "ALL").to_dicts()}
     assert pooled["fee_x2"]["mean_net_bps"] < pooled["hardened"]["mean_net_bps"]
     assert pooled["impact_y2"]["mean_net_bps"] < pooled["hardened"]["mean_net_bps"]

@@ -790,7 +790,8 @@ def backtest_report(
         raise _fail("no rule trades found; run detect-events and backtest first")
 
     taken = study.one_position_at_a_time(trades)
-    table = study.scenario_table(taken, settings)
+    steps = pl.col("scenario").str.starts_with("match_")
+    table = study.scenario_table(taken.filter(~steps), settings)
     key = build.rule_key(rule.chosen_retracement)
     before = event_study_mod.sequence_trades(events.sort("symbol", "ts_ms"), key)
     comparison = study.stage2_comparison(
@@ -798,8 +799,10 @@ def backtest_report(
     )
     reports.write_table(table, report.STAGE, "scenarios", out)
     reports.write_table(comparison, report.STAGE, "stage2_comparison", out)
+    walk = study.stage2_walk(taken, comparison)
+    reports.write_table(walk, report.STAGE, "stage2_walk", out)
     report.plot_scenarios(table, out)
-    summary = report.write_summary(out, table, comparison, rule.chosen_retracement)
+    summary = report.write_summary(out, table, comparison, walk, rule.chosen_retracement)
     for row in comparison.iter_rows(named=True):
         typer.echo(
             f"{row['symbol']}: Stage 2 {row['stage2_net_bps']:.2f} bps, "

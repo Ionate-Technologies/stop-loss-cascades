@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 import polars as pl
 
+from stop_loss_cascades.backtest.reconcile import Step
 from stop_loss_cascades.eval import bootstrap
 from stop_loss_cascades.events.study import ALL, StudySettings, day_of
 
@@ -12,9 +13,12 @@ PARTS = ("gross_bps", "fee_bps", "impact_bps", "funding_bps")
 
 
 def one_position_at_a_time(trades: pl.DataFrame) -> pl.DataFrame:
-    """Per scenario and asset, skip an event that starts before the last trade has closed."""
+    """Per scenario and asset, skip an event that starts before the last trade has closed.
+
+    Events in the same second go in ``event_id`` order.
+    """
     kept: list[int] = []
-    ordered = trades.with_row_index("row").sort("scenario", "symbol", "ts_ms")
+    ordered = trades.with_row_index("row").sort("scenario", "symbol", "ts_ms", "event_id")
     for _, rows in ordered.group_by("scenario", "symbol", maintain_order=True):
         free_at = -1
         for row, ts, closes in zip(rows["row"], rows["ts_ms"], rows["exit_ts_ms"], strict=True):
@@ -54,6 +58,34 @@ def scenario_table(trades: pl.DataFrame, settings: StudySettings) -> pl.DataFram
                 }
             )
     return pl.DataFrame(rows)
+
+
+def stage2_walk(trades: pl.DataFrame, comparison: pl.DataFrame) -> pl.DataFrame:
+    """From the hardened engine to Stage 2, one timing change at a time.
+
+    ``trades`` holds the hardened scenario and the `reconcile.Step` runs, sequenced;
+    ``comparison`` is the output of `stage2_comparison`.
+    """
+    stage2 = dict(zip(comparison["symbol"], comparison["stage2_net_bps"], strict=True))
+    rows = []
+    for symbol, own in _by_symbol(trades):
+        before = None
+        for name in ("hardened", *Step):
+            step = own.filter(pl.col("scenario") == str(name))
+            net = step["net_bps"].mean()
+            rows.append(
+                {
+                    "symbol": symbol,
+                    "step": str(name),
+                    "n_trades": step.height,
+                    "mean_net_bps": net,
+                    "mean_gross_bps": step["gross_bps"].mean(),
+                    "change_bps": None if before is None else net - before,
+                    "distance_to_stage2_bps": net - stage2[symbol],
+                }
+            )
+            before = net
+    return pl.DataFrame(rows, infer_schema_length=None)
 
 
 def stage2_comparison(trades: pl.DataFrame, events: pl.DataFrame, key: str) -> pl.DataFrame:

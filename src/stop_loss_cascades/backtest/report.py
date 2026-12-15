@@ -29,6 +29,13 @@ NAMES = {
     "naive": "Naive (all flaws)",
 }
 
+STEP_NAMES = {
+    "hardened": "Final engine",
+    "match_next_second": "Orders wait for the next full second instead of 250 ms",
+    "match_second_signal": "... and the exit is checked once per second",
+    "match_second_prices": "... and fills use the second's average price (= Stage 2)",
+}
+
 
 def plot_scenarios(table: pl.DataFrame, root: Path) -> Path:
     """Mean net result per trade under every scenario, all assets pooled."""
@@ -57,7 +64,11 @@ def plot_scenarios(table: pl.DataFrame, root: Path) -> Path:
 
 
 def write_summary(
-    root: Path, table: pl.DataFrame, comparison: pl.DataFrame, retracement: float
+    root: Path,
+    table: pl.DataFrame,
+    comparison: pl.DataFrame,
+    walk: pl.DataFrame,
+    retracement: float,
 ) -> Path:
     """Write ``reports/stage3/README.md``."""
     pooled = comparison.filter(pl.col("symbol") == ALL).row(0, named=True)
@@ -90,6 +101,21 @@ def write_summary(
         )
     lines += [
         "",
+        "Stage 2 worked on the 1-second table. Undoing the engine's finer timing one change at "
+        "a time leads back to it; the last step is the Stage 2 trade, so what is left is the "
+        "part not explained. All assets pooled:",
+        "",
+        "| Version | Net | Change | Left to Stage 2 |",
+        "|---|---|---|---|",
+    ]
+    for r in walk.filter(pl.col("symbol") == ALL).iter_rows(named=True):
+        change = "" if r["change_bps"] is None else f"{r['change_bps']:+.2f}"
+        lines.append(
+            f"| {STEP_NAMES[r['step']]} | {r['mean_net_bps']:.2f} | {change} "
+            f"| {r['distance_to_stage2_bps']:+.3f} |"
+        )
+    lines += [
+        "",
         "## Cost sensitivities and flaws",
         "",
         "Mean per trade in bps of the reference account, all assets pooled. Net = gross - fee "
@@ -113,8 +139,8 @@ def write_summary(
         "level after the break (`lookahead_levels`), trades only assets still listed "
         "(`survivorship`), and has no stop and target pair (`optimistic_intrabar`).",
         "",
-        "Per-asset figures are in `scenarios.csv`; the Stage 2 match is in "
-        "`stage2_comparison.csv`.",
+        "Per-asset figures are in `scenarios.csv`; the Stage 2 match per asset is in "
+        "`stage2_comparison.csv` and `stage2_walk.csv`.",
         "",
     ]
     path = reports.report_dir(STAGE, root) / "README.md"

@@ -15,6 +15,7 @@ import polars as pl
 
 from stop_loss_cascades.backtest.costs import MarketState
 from stop_loss_cascades.backtest.engine import NO_FUNDING, BacktestEngine, Funding
+from stop_loss_cascades.backtest.reconcile import Step, run_step
 from stop_loss_cascades.backtest.rule import Scenario, break_time, run_rule
 from stop_loss_cascades.backtest.tape import BAR_MS, Tape
 from stop_loss_cascades.data import parquet, pipeline
@@ -110,7 +111,9 @@ def build_rule_month(
     commit: str,
     force: bool = False,
 ) -> str:
-    """Run every scenario on every event of one symbol-month.
+    """Run every scenario, and the steps back to Stage 2, on every event of a symbol-month.
+
+    The first scenario must be the hardened one; its costs are used for the steps.
 
     Returns:
         ``built``, ``skipped`` (already built) or ``empty`` (no events in the month).
@@ -157,11 +160,19 @@ def build_rule_month(
                 sigma_daily=event["sigma_bps"] / 10_000 * np.sqrt(24.0),
                 adv_quantity=tapes.volume_before(break_ms),
             )
-            for name, engine in engines.items():
-                trade = run_rule(
-                    engine, symbol, tape, break_ms, level, down=down, retracement=retracement,
-                    market=state, funding=paid, horizon_ms=horizon_ms,
-                )  # fmt: skip
+            common = {
+                "down": down, "retracement": retracement, "market": state,
+                "funding": paid, "horizon_ms": horizon_ms,
+            }  # fmt: skip
+            done = {
+                name: run_rule(engine, symbol, tape, break_ms, level, **common)
+                for name, engine in engines.items()
+            }
+            for step in Step:
+                done[step.value] = run_step(
+                    step, scenarios[0].costs, symbol, tape, second, level, **common
+                )
+            for name, trade in done.items():
                 if trade is None:
                     continue
                 result = trade.result
