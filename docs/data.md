@@ -101,25 +101,26 @@ Run per symbol and UTC day while the trades are converted, and summarised in a c
 
 ### Results (built 15 Dec 2026)
 
-The processed data holds 6.36 billion USD-M trades and 19,038 files, all listed in `processed/manifest.parquet`. The full reports are [reports/stage1/data_quality.md](../reports/stage1/data_quality.md) and [reports/stage1/data_quality_coin_margined.md](../reports/stage1/data_quality_coin_margined.md), each with a CSV of excluded days.
+The processed data holds 6.34 billion USD-M trades and 19,038 files, all listed in `processed/manifest.parquet`. The full reports are [reports/stage1/data_quality.md](../reports/stage1/data_quality.md) and [reports/stage1/data_quality_coin_margined.md](../reports/stage1/data_quality_coin_margined.md), each with a CSV of excluded days.
 
-| Asset | Days | Excluded | Missing | With gaps | With duplicate IDs | With price outliers |
-| --- | --- | --- | --- | --- | --- | --- |
-| BTCUSDT | 1,795 | 23 | 8 | 13 | 2 | 1 |
-| ETHUSDT | 1,795 | 22 | 7 | 12 | 3 | 0 |
-| SOLUSDT | 1,795 | 24 | 7 | 13 | 4 | 0 |
-| AVAXUSDT | 1,795 | 69 | 7 | 59 | 2 | 1 |
+| Asset | Days | Excluded | Missing | With gaps | With duplicate IDs | Repaired | Kept by exception |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| BTCUSDT | 1,795 | 21 | 8 | 13 | 0 | 2 | 0 |
+| ETHUSDT | 1,795 | 19 | 7 | 12 | 0 | 3 | 0 |
+| SOLUSDT | 1,795 | 21 | 7 | 13 | 1 | 3 | 0 |
+| AVAXUSDT | 1,795 | 66 | 7 | 59 | 0 | 2 | 1 |
 
-What lies behind the exclusions:
+In all, 127 of 7,180 asset-days (1.8%) are excluded. What lies behind the numbers:
 
 - **Archive holes.** Eight days between 28 Aug and 14 Nov 2022 have no trades in the monthly files, for all or most assets, and the days next to them carry the matching gap.
-- **Duplicated rows.** The archive repeats large blocks of trades on 11-13 Sep 2022 for every asset.
+- **Repeated rows, repaired.** The archive repeats large blocks of trades on 11-13 Sep 2022 for every asset. 19.6 million repeated rows were removed, keeping the first copy of each, and all ten affected asset-days then pass every check.
+- **One conflicting ID.** SOLUSDT on 16 Jul 2025 has two different trades under one ID. That cannot be repaired, so the day stays excluded.
 - **Market-wide pauses.** Seven further days have a gap over 60 seconds on all four assets at once.
 - **Quiet minutes on AVAXUSDT.** 47 of its gap days are gaps no other asset shares: the contract simply went more than 60 seconds without a trade.
-- **A real crash.** AVAXUSDT on 10 Oct 2025 has 1,961 trades more than 20% from their minute's median. This is price action, not bad data, but the rule excludes the day.
+- **A real crash, kept.** AVAXUSDT on 10 Oct 2025 has 1,961 trades more than 20% from their minute's median. This is price action, not bad data, so the day is kept by a named exception in `configs/assets.yaml`.
 - **SOLUSDT klines** are missing for 26-28 Feb and 1-2 Apr 2022, so no previous-day level is built from those days.
 
-The coin-margined validation contracts trade far less, so the 60-second gap rule flags 26% to 93% of their days. That rule was written for the study assets; how it applies to the proxy validation is decided in Stage 2.
+The coin-margined validation contracts trade far less: 26% to 93% of their days have a gap over 60 seconds. The gap rule is therefore not applied to them, and none of their 1,912 contract-days is excluded.
 
 ## Redistribution policy
 
