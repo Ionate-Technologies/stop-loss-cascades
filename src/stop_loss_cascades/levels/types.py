@@ -40,6 +40,7 @@ COL_LEVEL_TYPE = "level_type"
 COL_SIDE = "side"
 COL_PRICE = "price"
 COL_AVAILABLE_FROM = "available_from"
+COL_VALID_UNTIL = "valid_until"
 
 LEVEL_TABLE_COLUMNS: tuple[str, ...] = (
     COL_SYMBOL,
@@ -47,8 +48,10 @@ LEVEL_TABLE_COLUMNS: tuple[str, ...] = (
     COL_SIDE,
     COL_PRICE,
     COL_AVAILABLE_FROM,
+    COL_VALID_UNTIL,
 )
-"""Columns of the level table; ``available_from`` is UTC epoch milliseconds."""
+"""Columns of the level table. ``available_from`` and ``valid_until`` are UTC epoch
+milliseconds; ``valid_until`` is exclusive and null for levels with no fixed expiry."""
 
 ROUND_NUMBER_STEP: dict[str, float] = {
     "BTCUSDT": 1000.0,
