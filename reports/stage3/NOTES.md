@@ -4,9 +4,9 @@ Hand-written companion to the generated [README.md](README.md). Development peri
 
 ## The engine does not match Stage 2 within 5%, and the difference is explained
 
-The engine gives -15.45 bps per trade, Stage 2 -16.39: 5.8% apart. `stage2_walk.csv` undoes the engine's finer timing one change at a time. The last step is the Stage 2 trade, and it lands 0.013 bps from the Stage 2 number, so the whole gap is accounted for.
+The engine gives -15.45 bps per trade, Stage 2 -16.40: 5.8% apart. `stage2_walk.csv` undoes the engine's finer timing one change at a time. The last step is the Stage 2 trade, and it lands 0.013 bps from the Stage 2 number, so the whole gap is accounted for.
 
-Nearly all of it is one change (-1.14 bps): Stage 2 filled an order at the average price of each second, the engine fills it trade by trade. A $100,000 order in BTC or ETH is usually done within the first trades of a second, before the rest of the second moves the price further. The second-average price charged those orders for a move that came after them. AVAX, where an order takes many seconds, hardly changes (0.6%). Waiting for the next full second and checking the exit once per second matter little and pull in opposite directions.
+Nearly all of it is one change (-1.14 bps): Stage 2 filled an order at the average price of each second, the engine fills it trade by trade. About half of the BTC and ETH entries are complete within one second, so the average of a whole second charged them for moves that came after they were done. The effect is mostly on the entry (1.2 bps for BTC, 1.6 for ETH). AVAX, where an entry takes minutes, hardly changes (0.6%). Waiting for the next full second and checking the exit once per second matter little and pull in opposite directions.
 
 The trade-by-trade number is the better one and is used from here on. The conclusion of Stage 2 stands: the rule loses money after costs.
 
@@ -15,6 +15,10 @@ The trade-by-trade number is the better one and is used from here on. The conclu
 The rule loses under every setting the plan lists, from -10.7 bps (half the fee) to -25.1 bps (double). Latency hardly matters between 100 and 500 ms. Gross profit is 1.2 bps per trade against about 17 bps of costs.
 
 One day carries part of that gross profit: without 10 Oct 2025 it is 0.9 bps. The largest trade, long AVAX at 21:21:48 that day, made 44% after costs. It is a real crash, but whether an order could have been filled then at 10% of the tape is doubtful.
+
+## A $100,000 order is large for AVAX
+
+The median time to complete an entry is 0.8 seconds in BTC, 1.0 in ETH, 11 in SOL and 155 in AVAX, where the average entry fills only 85% of the order before it is cut off at 300 seconds. The agent in Stage 4 acts every 15 seconds, so in AVAX, and often in SOL, its orders will still be filling when it acts again. The environment has to carry unfinished orders from one step to the next.
 
 ## The naive backtester turns the same rule into a sure winner
 
