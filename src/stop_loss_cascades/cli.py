@@ -476,7 +476,7 @@ def _development_window(config_dir: Path, start: datetime | None, end: datetime 
     last = end.date() if end else window.development_end
     if last > window.development_end:
         raise _fail(
-            f"the holdout starts on {window.holdout_start}; Stage 2 may not read past "
+            f"the holdout starts on {window.holdout_start}; this command may not read past "
             f"{window.development_end}"
         )
     if last < first:
@@ -699,17 +699,113 @@ def event_study(
 
 @app.command()
 def backtest(
-    variant: str = typer.Option(
-        "hardened",
-        "--variant",
-        help="Backtester mode: naive, hardened, or a single flaw (C1-C7).",
-    ),
     symbol: str | None = SymbolOpt,
-    fold: int | None = FoldOpt,
+    start: datetime | None = StartOpt,
+    end: datetime | None = EndOpt,
     config_dir: Path = ConfigDirOpt,
+    work_dir: Path = WorkDirOpt,
+    s3: bool = S3Opt,
+    force: bool = typer.Option(False, "--force", help="Rebuild months that are already built."),
 ) -> None:
-    """Stage 3: run the event-driven backtester in naive, hardened or single-flaw mode."""
-    raise NotImplementedError("TODO(Stage 3): run the backtester")
+    """Stage 3: replay the fixed rule on the trade tape, hardened and with each change.
+
+    Runs the hardened engine, the fee, latency and impact sensitivities and the flaws the
+    rule can meet, on every Stage 2 event. Development period only.
+    """
+    import time
+
+    from stop_loss_cascades.backtest import build, rule
+    from stop_loss_cascades.config import load_config
+    from stop_loss_cascades.data import download as download_mod
+    from stop_loss_cascades.data import parquet, pipeline
+
+    first, last = _development_window(config_dir, start, end)
+    config = load_config(config_dir)
+    settings = rule.scenarios(config.costs)
+    store = _open_store(work_dir, s3, config_dir)
+    commit = parquet.current_commit()
+    excluded = _excluded_days(store, "um", config_dir, config.assets.window.data_start, last)
+    for sym in _market_symbols("um", symbol, config_dir):
+        began = time.monotonic()
+        funding = pipeline.load_funding(store, sym)
+        for month in download_mod.month_starts(first, last):
+            status = build.build_rule_month(
+                store,
+                sym,
+                month,
+                settings,
+                config.events.fixed_rule.chosen_retracement,
+                buffer=config.events.break_event.threshold_bps / 10_000,
+                horizon_ms=config.events.horizons.primary_min * 60_000,
+                funding=funding,
+                unusable=excluded.get(sym, set()),
+                last_allowed=last,
+                commit=commit,
+                force=force,
+            )
+            typer.echo(f"{status} {sym} rule trades {month:%Y-%m}")
+        typer.echo(f"{sym}: {time.monotonic() - began:.0f} s")
+
+
+@app.command("backtest-report")
+def backtest_report(
+    seed: int = SeedOpt,
+    resamples: int | None = typer.Option(
+        None, "--resamples", help="Bootstrap resamples. Default: the configured 10,000."
+    ),
+    out: Path = typer.Option(Path("reports"), "--out", help="Reports folder."),
+    config_dir: Path = ConfigDirOpt,
+    work_dir: Path = WorkDirOpt,
+    s3: bool = S3Opt,
+) -> None:
+    """Stage 3: compare the engine with Stage 2 and write reports/stage3/."""
+    import polars as pl
+
+    from stop_loss_cascades.backtest import build as rule_build
+    from stop_loss_cascades.backtest import report, study
+    from stop_loss_cascades.config import load_config
+    from stop_loss_cascades.data import download as download_mod
+    from stop_loss_cascades.eval import reports
+    from stop_loss_cascades.events import build
+    from stop_loss_cascades.events import study as event_study_mod
+
+    config = load_config(config_dir)
+    statistics = config.folds.statistics
+    rule = config.events.fixed_rule
+    fold = config.folds.fold(rule.choose_on_fold)
+    settings = event_study_mod.StudySettings(
+        n_resamples=resamples or statistics.bootstrap.resamples,
+        confidence=statistics.bootstrap.confidence_level,
+        fdr=statistics.benjamini_hochberg_fdr,
+        seed=seed,
+        rule_train_start=fold.train_start,
+        rule_train_end=fold.train_end,
+    )
+    market = download_mod.Market.USD_M
+    symbols = _market_symbols("um", None, config_dir)
+    store = _open_store(work_dir, s3, config_dir)
+    trades = build.load_dataset(store, market, rule_build.DATASET, symbols)
+    events = build.load_dataset(store, market, "events", symbols)
+    if trades.is_empty() or events.is_empty():
+        raise _fail("no rule trades found; run detect-events and backtest first")
+
+    taken = study.one_position_at_a_time(trades)
+    table = study.scenario_table(taken, settings)
+    key = build.rule_key(rule.chosen_retracement)
+    before = event_study_mod.sequence_trades(events.sort("symbol", "ts_ms"), key)
+    comparison = study.stage2_comparison(
+        taken.filter(pl.col("scenario") == "hardened"), before, key
+    )
+    reports.write_table(table, report.STAGE, "scenarios", out)
+    reports.write_table(comparison, report.STAGE, "stage2_comparison", out)
+    report.plot_scenarios(table, out)
+    summary = report.write_summary(out, table, comparison, rule.chosen_retracement)
+    for row in comparison.iter_rows(named=True):
+        typer.echo(
+            f"{row['symbol']}: Stage 2 {row['stage2_net_bps']:.2f} bps, "
+            f"engine {row['stage3_net_bps']:.2f} bps ({row['relative_difference']:+.1%})"
+        )
+    typer.echo(f"wrote {summary}")
 
 
 @app.command("train-classifier")
