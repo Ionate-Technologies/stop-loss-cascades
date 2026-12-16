@@ -1001,6 +1001,9 @@ def train_rl(
     ),
     fold: int | None = FoldOpt,
     seed: int | None = typer.Option(None, "--seed", help="One seed only."),
+    final: bool = typer.Option(
+        False, "--final", help="Stage 6: A and B on the whole development period instead."
+    ),
     cache: Path = CacheOpt,
     universe_cache: Path = UniverseCacheOpt,
     runs: Path = RunsOpt,
@@ -1012,9 +1015,11 @@ def train_rl(
     from stop_loss_cascades.config import load_config
     from stop_loss_cascades.rl import train
 
+    config = load_config(config_dir)
+    planned = train.final_runs(config) if final else train.training_runs(config)
     wanted = [
         s
-        for s in train.with_steps(train.training_runs(load_config(config_dir)), steps)
+        for s in train.with_steps(planned, steps)
         if (variant is None or s.variant == variant)
         and (fold is None or s.fold == fold)
         and (seed is None or s.seed == seed)
@@ -1028,7 +1033,8 @@ def train_rl(
         by_id = {s.run_id: s for s in specs}
         for run_id in train.run_all(specs, folder, runs, workers, config_dir):
             if steps is None:
-                train.register("train", by_id[run_id], runs, {}, runs / "registry.parquet")
+                stage = "final" if final else "train"
+                train.register(stage, by_id[run_id], runs, {}, runs / "registry.parquet")
             typer.echo(f"trained {run_id}")
 
 

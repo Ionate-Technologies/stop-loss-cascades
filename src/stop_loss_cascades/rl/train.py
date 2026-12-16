@@ -22,7 +22,7 @@ import polars as pl
 
 from stop_loss_cascades.backtest.flags import HARDENED, FlawSet
 from stop_loss_cascades.backtest.universe import Universe
-from stop_loss_cascades.config import PPOConfig, ProjectConfig, load_config
+from stop_loss_cascades.config import HOLDOUT_FOLD, PPOConfig, ProjectConfig, load_config
 from stop_loss_cascades.eval import registry
 from stop_loss_cascades.eval.folds import Split, in_split
 from stop_loss_cascades.rl.env import CascadeEnv
@@ -95,6 +95,19 @@ def training_runs(config: ProjectConfig) -> list[RunSpec]:
     return runs + [
         RunSpec(CONTROL, fold, seed, Split.TRAIN, params, steps) for seed in range(CONTROL_RUNS)
     ]
+
+
+def final_runs(config: ProjectConfig) -> list[RunSpec]:
+    """Stage 6: variants A and B trained on the whole development period, for the holdout."""
+    params = Hyperparameters.from_config(config.ppo)
+    return [
+        RunSpec(
+            key, HOLDOUT_FOLD, seed, Split.TRAIN, params, config.ppo.total_timesteps,
+            f"{key}-final-seed{seed}",
+        )
+        for key in ("A", "B")
+        for seed in range(config.variants[key].seeds)
+    ]  # fmt: skip
 
 
 def tuning_runs(config: ProjectConfig) -> list[RunSpec]:

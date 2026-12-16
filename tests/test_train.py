@@ -15,7 +15,7 @@ from stop_loss_cascades.backtest.flags import HARDENED, NAIVE, Flaw, single_flaw
 from stop_loss_cascades.config import load_config
 from stop_loss_cascades.data.parquet import day_start_ms
 from stop_loss_cascades.eval import registry
-from stop_loss_cascades.eval.folds import Split
+from stop_loss_cascades.eval.folds import Split, split_window
 from stop_loss_cascades.rl import evaluate, train
 from stop_loss_cascades.rl.env import CascadeEnv
 from stop_loss_cascades.rl.episode_cache import (
@@ -55,6 +55,17 @@ def test_the_plan_of_runs() -> None:
     assert train.variant_flaws(CONFIG, "C7") == single_flaw(Flaw.OPTIMISTIC_INTRABAR)
     assert train.variant_universe(CONFIG, "B") is None
     assert train.variant_universe(CONFIG, "C6") is not None
+
+
+def test_final_runs_train_on_the_development_period_only() -> None:
+    runs = train.final_runs(CONFIG)
+    assert [r.run_id for r in runs] == [f"{v}-final-seed{s}" for v in "AB" for s in range(5)]
+    assert not {r.run_id for r in runs} & {r.run_id for r in train.training_runs(CONFIG)}
+    assert all(r.params == train.training_runs(CONFIG)[0].params for r in runs)
+    fold = CONFIG.folds.fold(runs[0].fold)
+    days = split_window(fold, runs[0].split, CONFIG.folds.embargo_days)
+    assert days == (date(2022, 1, 1), date(2026, 5, 30))
+    assert split_window(fold, Split.TEST, 1) == (date(2026, 6, 1), date(2026, 11, 30))
 
 
 def test_tuning_stays_in_the_budget_and_off_the_validation_period() -> None:
