@@ -16,7 +16,7 @@ BUILT_COMMANDS += ["detect-events", "validate-proxy", "event-study"]
 BUILT_COMMANDS += ["backtest", "backtest-report"]
 BUILT_COMMANDS += ["build-episodes", "cache-episodes", "predictability-report"]
 BUILT_COMMANDS += ["tune-rl", "train-rl", "evaluate", "exploit-report", "robustness"]
-ALL_COMMANDS = [*BUILT_COMMANDS, "holdout", "report"]
+ALL_COMMANDS = [*BUILT_COMMANDS, "holdout", "report", "build-dataset"]
 
 
 def test_help_lists_all_commands():
