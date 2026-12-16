@@ -385,10 +385,22 @@ class FoldsConfig(_Model):
 # --------------------------------------------------------------------------- ppo
 
 
+class TuningGrid(_Model):
+    learning_rate: tuple[float, ...]
+    n_steps: tuple[int, ...]
+    batch_size: tuple[int, ...]
+    ent_coef: tuple[float, ...]
+    gamma: tuple[float, ...]
+    reward_scale: tuple[float, ...]
+
+
 class TuningConfig(_Model):
     budget_configurations: int
     fold: int
     data: Literal["validation_only"]
+    seed: int
+    tie_bps: float
+    grid: TuningGrid
 
 
 class RewardConfig(_Model):
@@ -417,10 +429,12 @@ class PPOConfig(_Model):
     net_arch: tuple[int, ...]
     learning_rate: float
     n_steps: int
+    n_envs: int
     batch_size: int
     gamma: float
     gae_lambda: float
     ent_coef: float
+    reward_scale: float
     total_timesteps: int
     device: str
     tuning: TuningConfig
