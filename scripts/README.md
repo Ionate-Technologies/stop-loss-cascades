@@ -24,7 +24,7 @@
 | `robustness` | 6 | Robustness splits and the Deflated Sharpe Ratio, after the holdout |
 | `report` | 7 | Build report tables and plots |
 
-`download`, `build-parquet`, `build-manifest`, `quality-report`, `build-levels`, `detect-events`, `validate-proxy`, `event-study`, `backtest`, `build-episodes`, `cache-episodes` and `predictability-report`, `tune-rl`, `train-rl`, `evaluate` and `exploit-report` work. `holdout` and `report` are still stubs that raise `NotImplementedError`.
+`download`, `build-parquet`, `build-manifest`, `quality-report`, `build-levels`, `detect-events`, `validate-proxy`, `event-study`, `backtest`, `build-episodes`, `cache-episodes` and `predictability-report`, `tune-rl`, `train-rl`, `evaluate`, `exploit-report`, `holdout` and `robustness` work. `report` is still a stub that raises `NotImplementedError`.
 
 Two more scripts belong to Stage 4: `env_speed.py` measures steps a second on a built cache, and `predictability_checks.py` writes the exploratory checks in `reports/stage4/`.
 
