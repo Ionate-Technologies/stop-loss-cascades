@@ -1,0 +1,2 @@
+best_run,trials,sharpe_daily,sharpe_annual,sharpe_variance,expected_best_by_luck_daily,days,skewness,kurtosis,deflated_sharpe_ratio,probability_above_zero
+C1-fold4-seed2,94,0.048849,0.933259,0.465761,1.712143,335,18.104350,330.278702,0.000000,0.944994
