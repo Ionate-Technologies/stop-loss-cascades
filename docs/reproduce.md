@@ -2,6 +2,8 @@
 
 From Binance's public download to every number in the [write-up](writeup.md). No exchange account or API key is needed.
 
+Each step was run as part of the study, mostly with `--s3`. The whole sequence has not yet been run from a fresh clone.
+
 ## What you need
 
 - Python 3.12 and [uv](https://docs.astral.sh/uv/).

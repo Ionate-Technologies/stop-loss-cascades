@@ -150,14 +150,14 @@ Acceptance criteria:
 
 Goal: public release.
 
-- [ ] Write the case study: question, data, definitions, results for RQ1-RQ4, the exploit gap, limits, and how to reproduce
+- [x] Write the case study: question, data, definitions, results for RQ1-RQ4, the exploit gap, limits, and how to reproduce
 - [ ] Publish the Hugging Face dataset (event table, level table, results, run registry) under CC BY 4.0, with a dataset card
-- [ ] Make the repo public: README with reproduction steps, the research-only notice and licence files
+- [x] Make the repo public: README with reproduction steps, the research-only notice and licence files
 - [ ] Record and edit the YouTube video: hypothesis, one cascade replayed step by step, the exploit-gap result, takeaways
 - [ ] Draft the X and LinkedIn posts; publishing happens only after review
 
 Acceptance criteria:
 
 - [ ] A fresh clone reproduces the Stage 2 tables from the scripts
-- [ ] The write-up reports every RQ, pass or fail
+- [x] The write-up reports every RQ, pass or fail
 - [ ] Release checklist complete (see [release-checklist.md](release-checklist.md)): licences, dataset card, notice, no current levels or signals
