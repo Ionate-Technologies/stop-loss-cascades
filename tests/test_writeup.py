@@ -15,7 +15,8 @@ DOCS = ("docs/writeup.md", "docs/reproduce.md", "README.md")
 
 def test_headline_table_matches_the_results() -> None:
     table = writeup.markdown_table(writeup.headlines(ROOT / "reports"))
-    assert table in (ROOT / "docs/writeup.md").read_text(encoding="utf-8")
+    for page in ("docs/writeup.md", "README.md"):
+        assert table in (ROOT / page).read_text(encoding="utf-8"), page
     assert table == (ROOT / "reports/summary/headline.md").read_text(encoding="utf-8").strip()
 
 
