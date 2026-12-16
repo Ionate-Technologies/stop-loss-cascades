@@ -426,9 +426,9 @@ def build_levels(
     from stop_loss_cascades.data import parquet, pipeline
 
     assets = load_assets(config_dir)
-    steps = assets.round_number_steps
+    steps = assets.all_round_number_steps
     max_multiple = load_levels(config_dir).levels.round_number.max_multiple
-    symbols = [symbol] if symbol else list(steps)
+    symbols = [symbol] if symbol else list(assets.round_number_steps)
     store = _open_store(work_dir, s3, config_dir)
     commit = parquet.current_commit()
     for sym in symbols:
@@ -860,18 +860,25 @@ def build_episodes(
 @app.command("cache-episodes")
 def cache_episodes(
     symbol: str | None = SymbolOpt,
+    universe: bool = typer.Option(
+        False, "--universe", help="All 20 coins of the survivorship universe (variant C6)."
+    ),
     out: Path = typer.Option(Path("data") / "episode_cache", "--out", help="Cache folder."),
     config_dir: Path = ConfigDirOpt,
     work_dir: Path = WorkDirOpt,
     s3: bool = S3Opt,
 ) -> None:
     """Stage 4: join the built episodes into the flat files the environment maps."""
+    from stop_loss_cascades.config import load_assets
     from stop_loss_cascades.rl import episode_build
     from stop_loss_cascades.rl.episode_cache import EpisodeCache
 
     store = _open_store(work_dir, s3, config_dir)
+    symbols = _market_symbols("um", symbol, config_dir)
+    if universe:
+        symbols = [x.symbol for x in load_assets(config_dir).survivorship_universe]
     try:
-        episode_build.write_cache(store, _market_symbols("um", symbol, config_dir), out)
+        episode_build.write_cache(store, symbols, out)
     except ValueError as exc:
         raise _fail(str(exc)) from exc
     cache = EpisodeCache.open(out)
