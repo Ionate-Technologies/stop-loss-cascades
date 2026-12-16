@@ -336,6 +336,10 @@ class FoldConfig(_Model):
         return self
 
 
+HOLDOUT_FOLD = 5
+"""Fold number of the final models: trained on the whole development period."""
+
+
 class HoldoutConfig(_Model):
     train_start: date
     train_end: date
@@ -379,6 +383,10 @@ class FoldsConfig(_Model):
         return self
 
     def fold(self, fold_id: int) -> FoldConfig:
+        """A walk-forward fold, or with `HOLDOUT_FOLD` the final training and holdout windows."""
+        if fold_id == HOLDOUT_FOLD:
+            windows = self.holdout.model_dump(exclude={"run_once"})
+            return FoldConfig(id=HOLDOUT_FOLD, **windows)
         return next(f for f in self.folds if f.id == fold_id)
 
 
