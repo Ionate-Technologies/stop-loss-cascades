@@ -12,8 +12,9 @@ import polars as pl
 from stop_loss_cascades.backtest.costs import CostParams, MarketState
 from stop_loss_cascades.backtest.engine import BacktestEngine, SimOrder
 from stop_loss_cascades.backtest.flags import Flaw
-from stop_loss_cascades.config import ProjectConfig
+from stop_loss_cascades.config import HOLDOUT_FOLD, ProjectConfig
 from stop_loss_cascades.data.parquet import DAY_MS, day_start_ms
+from stop_loss_cascades.eval.folds import Split, split_window
 from stop_loss_cascades.eval.metrics import (
     max_drawdown,
     seed_interval,
@@ -111,18 +112,20 @@ def attribution_table(episodes: pl.DataFrame, fold: int) -> pl.DataFrame:
     return pl.DataFrame(rows)
 
 
-def daily_results(rows: pl.DataFrame, config: ProjectConfig) -> dict[str, np.ndarray]:
-    """Net bps per day of each asset's account and of all together, test days included.
+def daily_results(
+    rows: pl.DataFrame, config: ProjectConfig, split: Split = Split.TEST
+) -> dict[str, np.ndarray]:
+    """Net bps per day of each asset's account and of all together, idle days included.
 
-    ``rows`` holds one seed's episodes. Accounts are the same size, so the total is the
-    average over assets.
+    ``rows`` holds one seed's episodes, played on ``split`` of their folds. Accounts are the
+    same size, so the total is the average over assets.
     """
-    folds = [f for f in config.folds.folds if f.id in rows["fold"].unique()]
+    windows = [
+        split_window(config.folds.fold(f), split, config.folds.embargo_days)
+        for f in sorted(rows["fold"].unique())
+    ]
     first = np.concatenate(
-        [
-            np.arange(day_start_ms(f.test_start), day_start_ms(f.test_end) + 1, DAY_MS) // DAY_MS
-            for f in folds
-        ]
+        [np.arange(day_start_ms(a), day_start_ms(b) + 1, DAY_MS) // DAY_MS for a, b in windows]
     )
     position = {int(day): i for i, day in enumerate(first)}
     out: dict[str, np.ndarray] = {}
@@ -185,6 +188,8 @@ def policy_table(episodes: pl.DataFrame, config: ProjectConfig) -> pl.DataFrame:
         scopes = {f"fold {last}": own.filter(pl.col("fold") == last)}
         if own["fold"].n_unique() > 1:
             scopes = {"all folds": own, **scopes}
+        if own["fold"].unique().to_list() == [HOLDOUT_FOLD]:
+            scopes = {"holdout": own}
         for scope, part in scopes.items():
             seeds = [_metrics(s, config) for _, s in part.group_by("seed", maintain_order=True)]
             net = np.array([s["net_bps"] for s in seeds])
@@ -324,14 +329,18 @@ def random_entry(
 
 
 def buy_and_hold(
-    klines: pl.DataFrame, funding: pl.DataFrame, config: ProjectConfig, fee_bps: float
+    klines: pl.DataFrame,
+    funding: pl.DataFrame,
+    config: ProjectConfig,
+    fee_bps: float,
+    folds: list[int],
 ) -> dict[str, float]:
-    """One unit of capital held long over all test windows, with two fees and funding.
+    """One unit of capital held long over the test windows of ``folds``, with fees and funding.
 
     The position is the reference capital at the first price and is not resized.
     """
-    start = day_start_ms(config.folds.folds[0].test_start)
-    end = day_start_ms(config.folds.folds[-1].test_end) + DAY_MS
+    start = day_start_ms(config.folds.fold(min(folds)).test_start)
+    end = day_start_ms(config.folds.fold(max(folds)).test_end) + DAY_MS
     used = klines.filter(pl.col("open_time_ms").is_between(start, end, closed="left"))
     used = used.sort("open_time_ms")
     first = float(used["open"][0])

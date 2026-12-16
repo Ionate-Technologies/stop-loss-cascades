@@ -174,7 +174,7 @@ def test_buy_and_hold_pays_two_fees_and_funding() -> None:
         {"open_time_ms": first + np.arange(n) * DAY_MS, "open": [100.0, *price[1:]], "close": price}
     )
     funding = pl.DataFrame({"ts_ms": [first + 10 * DAY_MS], "rate": [1e-3]})
-    result = gap.buy_and_hold(klines, funding, CONFIG, 5.0)
+    result = gap.buy_and_hold(klines, funding, CONFIG, 5.0, [1, 2, 3, 4])
     paid = 1e-3 * price[10] / 100 * 1e4
     assert result["total_bps"] == pytest.approx(5_000 - 5 - 7.5 - paid)
 

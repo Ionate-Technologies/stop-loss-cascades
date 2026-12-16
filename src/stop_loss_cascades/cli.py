@@ -1120,6 +1120,22 @@ def exploit_report(
     typer.echo(f"wrote {summary}")
 
 
+def _workspace(work_dir: Path, s3: bool, config_dir: Path):
+    """The isolated folder of the holdout run, reading market data from the bucket."""
+    from stop_loss_cascades.config import load_assets
+    from stop_loss_cascades.data import storage
+    from stop_loss_cascades.holdout.run import Workspace
+
+    if not s3:
+        return Workspace(work_dir / "holdout", config_dir=config_dir)
+    settings = load_assets(config_dir).storage.s3
+    try:
+        bucket = storage.bucket_from_env(settings.bucket_env)
+    except ValueError as exc:
+        raise _fail(str(exc)) from exc
+    return Workspace(work_dir / "holdout", bucket, settings.region, settings.prefix, config_dir)
+
+
 @app.command()
 def holdout(
     confirm_frozen: bool = typer.Option(
@@ -1127,27 +1143,86 @@ def holdout(
         "--confirm-frozen",
         help="Confirm that code and every configuration are frozen.",
     ),
+    rehearse: bool = typer.Option(
+        False, "--rehearse", help="Run the same steps on Mar-May 2026 with the fold 4 models."
+    ),
+    cache: Path = CacheOpt,
+    runs: Path = RunsOpt,
+    workers: int = WorkersOpt,
+    out: Path = typer.Option(Path("reports"), "--out", help="Reports folder."),
     config_dir: Path = ConfigDirOpt,
+    work_dir: Path = WorkDirOpt,
+    s3: bool = S3Opt,
 ) -> None:
     """Stage 6: run the locked holdout (Jun-Nov 2026) exactly once, after every config is frozen.
 
-    Refuses to run without --confirm-frozen or with uncommitted changes in the git tree.
+    Refuses to run without --confirm-frozen, with uncommitted changes in the git tree, or
+    after a run that finished. --rehearse needs none of that: it uses development months.
     """
-    if not confirm_frozen:
+    if not rehearse and not confirm_frozen:
         typer.echo(
             "Refusing to run the holdout: pass --confirm-frozen once code and every "
             "configuration are frozen. The holdout is run exactly once.",
             err=True,
         )
         raise typer.Exit(code=1)
-    if not git_tree_is_clean():
+    if not rehearse and not git_tree_is_clean():
         typer.echo(
             "Refusing to run the holdout: the git working tree is not clean. "
             "Commit or discard all changes first.",
             err=True,
         )
         raise typer.Exit(code=1)
-    raise NotImplementedError("TODO(Stage 6): run the locked holdout once")
+    from stop_loss_cascades.config import load_config
+    from stop_loss_cascades.data import parquet
+    from stop_loss_cascades.holdout import report as holdout_report
+    from stop_loss_cascades.holdout import run as holdout_run
+    from stop_loss_cascades.holdout.store import RESULTS, RunRecord
+
+    space = _workspace(work_dir, s3, config_dir)
+    if rehearse:
+        plan = holdout_run.rehearsal_plan()
+        results = holdout_run.run(plan, space.for_rehearsal(), cache, runs, workers)
+        typer.echo(f"wrote {holdout_report.write(out, plan, *results, [])}")
+        return
+    plan = holdout_run.holdout_plan(load_config(config_dir))
+    store = _open_store(work_dir, s3, config_dir)
+    record = RunRecord(store)
+    try:
+        record.start(parquet.current_commit())
+    except ValueError as exc:
+        raise _fail(str(exc)) from exc
+    results = holdout_run.run(plan, space, cache, runs, workers)
+    holdout_run.upload_results(space, store, RESULTS)
+    holdout_report.write(out, plan, *results, record.attempts())
+    path = holdout_report.write(out, plan, *results, record.finish())
+    typer.echo(f"wrote {path}")
+
+
+@app.command()
+def robustness(
+    rehearse: bool = typer.Option(
+        False, "--rehearse", help="Use the rehearsal in place of the holdout."
+    ),
+    cache: Path = CacheOpt,
+    runs: Path = RunsOpt,
+    workers: int = WorkersOpt,
+    out: Path = typer.Option(Path("reports"), "--out", help="Reports folder."),
+    config_dir: Path = ConfigDirOpt,
+    work_dir: Path = WorkDirOpt,
+    s3: bool = S3Opt,
+) -> None:
+    """Stage 6: robustness splits and the Deflated Sharpe Ratio; run after the holdout."""
+    from stop_loss_cascades.holdout import after
+
+    space = _workspace(work_dir, s3, config_dir)
+    space = space.for_rehearsal() if rehearse else space
+    store = _open_store(work_dir, s3, config_dir)
+    try:
+        path = after.run(store, space, cache, runs, workers, out, rehearsal=rehearse)
+    except ValueError as exc:
+        raise _fail(str(exc)) from exc
+    typer.echo(f"wrote {path}")
 
 
 @app.command()

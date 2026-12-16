@@ -58,7 +58,7 @@ def event_counts(events: pl.DataFrame) -> pl.DataFrame:
     )
 
 
-def _compare(
+def compare(
     ev: pl.DataFrame, ct: pl.DataFrame, column: str, settings: StudySettings, scale: str | None
 ) -> dict[str, float]:
     """Median of ``column`` for events minus controls, with a paired day-block CI."""
@@ -106,8 +106,8 @@ def rq1_table(
     rows: list[dict[str, object]] = []
 
     def add(scope: str, symbol: str, level_type: str, direction: str, ev, ct) -> None:
-        stats = _compare(ev, ct, column, settings, None)
-        in_sigma = _compare(ev, ct, column, settings, "sigma_bps") if scope != "grid" else None
+        stats = compare(ev, ct, column, settings, None)
+        in_sigma = compare(ev, ct, column, settings, "sigma_bps") if scope != "grid" else None
         rows.append(
             {
                 "scope": scope, "symbol": symbol, "level_type": level_type,
@@ -163,7 +163,7 @@ def horizon_table(
         ev = matched if symbol == ALL else matched.filter(pl.col("symbol") == symbol)
         ct = joined if symbol == ALL else joined.filter(pl.col("symbol") == symbol)
         for horizon in params.horizons_min:
-            stats = _compare(ev, ct, f"c_entry_bps_{horizon}", settings, None)
+            stats = compare(ev, ct, f"c_entry_bps_{horizon}", settings, None)
             valid = ev.filter(pl.col(f"c_bps_{horizon}").is_finite())
             rows.append(
                 {
@@ -222,7 +222,7 @@ def rq4_table(
         interval = bootstrap.interval_from(
             estimates[symbol], resamples[symbol], settings.confidence
         )
-        bps = _compare(ev, ct, column, settings, None)
+        bps = compare(ev, ct, column, settings, None)
         rows.append(
             {
                 "symbol": symbol,
