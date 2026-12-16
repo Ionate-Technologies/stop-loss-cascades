@@ -37,6 +37,7 @@ from stop_loss_cascades.levels.types import LevelType
 from stop_loss_cascades.rl.episode_cache import (
     EPISODE_MS,
     EVENTS_FILE,
+    FUNDING_FILE,
     MARKET_FILE,
     STEP_TIMES_MS,
     TAPE_FILES,
@@ -46,6 +47,7 @@ EPISODES = "episodes"
 TAPE = "episode_tape"
 LOOKBACK_MS = 3_600_000
 _AHEAD = 3
+_FUNDING_SCHEMA = {"symbol": pl.String, "ts_ms": pl.Int64, "rate": pl.Float64}
 
 
 def tape_end(break_ms: int, costs: CostParams) -> int:
@@ -184,11 +186,21 @@ def write_cache(store: Store, symbols: list[str], folder: Path) -> Path:
     """Join every built month of ``symbols`` into the flat files `EpisodeCache` opens."""
     folder.mkdir(parents=True, exist_ok=True)
     tables: list[pl.DataFrame] = []
+    rates = [pl.DataFrame(schema=_FUNDING_SCHEMA)]
     trades = 0
     handles = {name: (folder / file).open("wb") for name, (file, _) in TAPE_FILES.items()}
     market_file = (folder / MARKET_FILE).open("wb")
     try:
         for symbol in symbols:
+            funding = pipeline.load_funding(store, symbol)
+            if funding is not None:
+                rates.append(
+                    funding.select(
+                        pl.lit(symbol).alias("symbol"),
+                        pl.col("funding_time_ms").alias("ts_ms"),
+                        pl.col("funding_rate").alias("rate"),
+                    ).cast(_FUNDING_SCHEMA)
+                )
             root, tape_root = (
                 pipeline.processed_dir(store, Market.USD_M, name, symbol)
                 for name in (EPISODES, TAPE)
@@ -224,4 +236,5 @@ def write_cache(store: Store, symbols: list[str], folder: Path) -> Path:
     if not tables:
         raise ValueError("no episodes found; run build-episodes first")
     pl.concat(tables).write_parquet(folder / EVENTS_FILE)
+    pl.concat(rates).write_parquet(folder / FUNDING_FILE)
     return folder

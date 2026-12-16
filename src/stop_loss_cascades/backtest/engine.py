@@ -151,21 +151,37 @@ class BacktestEngine:
             done = self._complete(order, tape, done)
         if done is None:
             return None
-        impact = 0.0
-        if Flaw.NO_SIZE_SLIPPAGE not in self.flaws:
-            impact = square_root_impact(done.quantity, market, self.costs)
-        fee = 0.0
-        if Flaw.NO_COSTS not in self.flaws:
-            fee = taker_fee_usd(done.price * done.quantity, self.costs)
+        impact = self.impact_fraction(done.quantity, market)
+        fee = self.fee_usd(done.price * done.quantity)
         return Fill(done.ts_ms, order.side, done.price, done.quantity, impact, fee)
 
-    def _execute(self, order: SimOrder, tape: Tape) -> Execution | None:
+    def impact_fraction(self, quantity: float, market: MarketState) -> float:
+        """Impact of an order as a fraction of price; zero with NO_SIZE_SLIPPAGE."""
+        if Flaw.NO_SIZE_SLIPPAGE in self.flaws:
+            return 0.0
+        return square_root_impact(quantity, market, self.costs)
+
+    def fee_usd(self, notional_usd: float) -> float:
+        """Taker fee on a fill; zero with NO_COSTS."""
+        return 0.0 if Flaw.NO_COSTS in self.flaws else taker_fee_usd(notional_usd, self.costs)
+
+    def fills_at_once(self, order: SimOrder) -> bool:
+        """Whether a price flaw fills this order in full at its decision time."""
+        touch = Flaw.FILL_AT_TOUCH in self.flaws and order.trigger_price is not None
+        return touch or Flaw.BAR_CLOSE_EXEC in self.flaws
+
+    def fill_at_once(self, order: SimOrder, tape: Tape) -> Execution | None:
+        """The flawed fill: at the trigger price if there is one, else at the bar's close."""
         at = order.decision_ts_ms
         if Flaw.FILL_AT_TOUCH in self.flaws and order.trigger_price is not None:
             return Execution(order.trigger_price, order.quantity, at)
-        if Flaw.BAR_CLOSE_EXEC in self.flaws:
-            close = tape.bar_close(at)
-            return Execution(close, order.quantity, at) if np.isfinite(close) else None
+        close = tape.bar_close(at)
+        return Execution(close, order.quantity, at) if np.isfinite(close) else None
+
+    def _execute(self, order: SimOrder, tape: Tape) -> Execution | None:
+        at = order.decision_ts_ms
+        if self.fills_at_once(order):
+            return self.fill_at_once(order, tape)
         model = first_print if Flaw.NO_SIZE_SLIPPAGE in self.flaws else tape_walk
         return model(tape, order.side == "sell", order.quantity, at, self.costs)
 
@@ -244,9 +260,12 @@ class BacktestEngine:
         """Which of stop and target is hit first in ``(after_ms, until_ms]``, if either.
 
         Hardened: the first print at or beyond either price. With OPTIMISTIC_INTRABAR the
-        target wins whenever both are hit inside the same 1-minute bar.
+        target wins whenever both are hit inside the same 1-minute bar, even if the bar
+        ends after ``until_ms``: the flaw judges whole bars.
         """
-        part = tape.between(after_ms + 1, until_ms + 1)
+        flawed = Flaw.OPTIMISTIC_INTRABAR in self.flaws
+        bar_end = (until_ms // BAR_MS + 1) * BAR_MS
+        part = tape.between(after_ms + 1, bar_end if flawed else until_ms + 1)
         if position > 0:
             stopped, reached = part.price <= stop_price, part.price >= target_price
         else:
@@ -255,7 +274,9 @@ class BacktestEngine:
         if not any_hit.any():
             return None
         first = int(np.argmax(any_hit))
-        if Flaw.OPTIMISTIC_INTRABAR in self.flaws:
+        if part.ts_ms[first] > until_ms:
+            return None
+        if flawed:
             same_bar = part.ts_ms // BAR_MS == part.ts_ms[first] // BAR_MS
             in_bar = reached & same_bar
             if in_bar.any():

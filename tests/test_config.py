@@ -150,6 +150,7 @@ def test_ppo(cfg: ProjectConfig) -> None:
     assert (env.episode_minutes, env.step_seconds, env.episode_steps) == (60, 15, 240)
     assert env.observation_dim == 25
     assert env.target_positions == (0.0, -0.5, -1.0, 0.5, 1.0)
+    assert env.stop_target_sigma == 0.25
     assert env.reward.drawdown_penalty == 0.5
 
 
