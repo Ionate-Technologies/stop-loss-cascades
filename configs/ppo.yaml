@@ -22,5 +22,6 @@ env:
   episode_steps: 240
   observation_dim: 25
   target_positions: [0.0, -0.5, -1.0, 0.5, 1.0]  # flat, short 50%, short 100%, long 50%, long 100%
+  stop_target_sigma: 0.25  # each position is also offered with a stop and a target this far from entry
   reward:
     drawdown_penalty: 0.5

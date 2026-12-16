@@ -388,6 +388,7 @@ class EnvConfig(_Model):
     episode_steps: int
     observation_dim: int
     target_positions: tuple[float, ...]
+    stop_target_sigma: float
     reward: RewardConfig
 
     @model_validator(mode="after")

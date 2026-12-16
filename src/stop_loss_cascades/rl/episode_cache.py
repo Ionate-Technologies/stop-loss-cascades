@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 import polars as pl
 
+from stop_loss_cascades.backtest.engine import NO_FUNDING, Funding
 from stop_loss_cascades.backtest.tape import Tape
 from stop_loss_cascades.features.build import MARKET_FIELDS
 
@@ -25,6 +26,7 @@ STEP_TIMES_MS = np.arange(EPISODE_STEPS + 1) * STEP_SECONDS * 1_000
 
 EVENTS_FILE = "events.parquet"
 MARKET_FILE = "market.f32"
+FUNDING_FILE = "funding.parquet"
 TAPE_FILES: dict[str, tuple[str, type]] = {
     "ts_ms": ("tape_ts_ms.i64", np.int64),
     "price": ("tape_price.f64", np.float64),
@@ -48,6 +50,8 @@ class Episode:
     lookahead_distance: np.ndarray
     """``distance_from_level`` as the lookahead_levels flaw shows it."""
     tape: Tape
+    funding: Funding = NO_FUNDING
+    """Settlements of the asset during the episode."""
 
 
 @dataclass(frozen=True)
@@ -59,6 +63,7 @@ class EpisodeCache:
     tape: tuple[np.ndarray, ...]
     rows: np.ndarray
     """Position of each event of this cache in the mapped files."""
+    funding: dict[str, Funding]
 
     @classmethod
     def open(cls, folder: Path) -> EpisodeCache:
@@ -68,7 +73,12 @@ class EpisodeCache:
         tape = tuple(
             np.memmap(folder / file, dtype=dtype, mode="r") for file, dtype in TAPE_FILES.values()
         )
-        return cls(events, market, tape, np.arange(events.height))
+        table = pl.read_parquet(folder / FUNDING_FILE)
+        funding = {
+            symbol: Funding(own["ts_ms"].to_numpy(), own["rate"].to_numpy())
+            for (symbol,), own in table.group_by("symbol", maintain_order=True)
+        }
+        return cls(events, market, tape, np.arange(events.height), funding)
 
     def __len__(self) -> int:
         return self.events.height
@@ -76,13 +86,14 @@ class EpisodeCache:
     def subset(self, keep: np.ndarray) -> EpisodeCache:
         """The events where ``keep`` is true."""
         keep = np.asarray(keep, dtype=bool)
-        return EpisodeCache(self.events.filter(keep), self.market, self.tape, self.rows[keep])
+        events = self.events.filter(keep)
+        return EpisodeCache(events, self.market, self.tape, self.rows[keep], self.funding)
 
     @cached_property
     def _columns(self) -> dict[str, list]:
         names = (
             "symbol", "break_ms", "direction", "level_price", "sigma_bps",
-            "adv_quantity", "tape_from", "tape_to",
+            "adv_quantity", "tape_from", "tape_to", "end_ms",
         )  # fmt: skip
         return {name: self.events[name].to_list() for name in names}
 
@@ -108,6 +119,8 @@ class EpisodeCache:
         market = np.asarray(self.market[self.rows[index]])
         part = slice(own["tape_from"], own["tape_to"])
         ts_ms, price, quantity, is_sell = (np.asarray(column[part]) for column in self.tape)
+        paid = self.funding.get(own["symbol"], NO_FUNDING)
+        due = slice(*np.searchsorted(paid.ts_ms, (own["break_ms"], own["end_ms"])))
         return Episode(
             own["symbol"],
             own["break_ms"],
@@ -118,4 +131,5 @@ class EpisodeCache:
             market[:, :-1],
             market[:, -1],
             Tape(ts_ms, price, quantity, is_sell),
+            Funding(paid.ts_ms[due], paid.rate[due]),
         )
