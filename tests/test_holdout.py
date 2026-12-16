@@ -263,6 +263,7 @@ def test_the_best_run_is_deflated_and_idle_runs_count() -> None:
     trials["good"] = rng.normal(0.4, 1, 300)
     few = dsr.deflate_best(trials)
     assert few["best_run"] == "good" and few["trials"] == 6
+    assert few["deflated_sharpe_ratio"] < few["probability_above_zero"] <= 1
     many = dsr.deflate_best(trials | {f"idle{i}": np.zeros(300) for i in range(5)})
     assert many["trials"] == 11 and many["best_run"] == "good"
     idle = dsr.deflate_best({"a": np.zeros(10), "b": np.zeros(10)})

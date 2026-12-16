@@ -81,4 +81,5 @@ def deflate_best(trials: dict[str, np.ndarray]) -> dict[str, float | int | str]:
         "deflated_sharpe_ratio": deflated_sharpe_ratio(
             sharpes[best], len(trials), variance, len(daily), *shape
         ),
+        "probability_above_zero": deflated_sharpe_ratio(sharpes[best], 1, 0.0, len(daily), *shape),
     }

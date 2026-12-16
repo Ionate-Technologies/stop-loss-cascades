@@ -191,7 +191,10 @@ def _write(out: Path, stage: str, tables: dict[str, pl.DataFrame], deflated: dic
         "runs without any skill would be expected to reach "
         f"{deflated['expected_best_by_luck_daily'] * 365**0.5:.2f}. The Deflated Sharpe Ratio, "
         "the probability that the best run's true Sharpe ratio is above that benchmark, is "
-        f"**{deflated['deflated_sharpe_ratio']:.3f}**.",
+        f"**{deflated['deflated_sharpe_ratio']:.3f}**. Without allowing for the number tried, "
+        "the probability that it is above zero is "
+        f"{deflated['probability_above_zero']:.3f}. Many runs lose steadily, which spreads the "
+        "Sharpe ratios and raises the benchmark.",
         "",
     ]
     path = reports.report_dir(stage, out) / "README.md"
