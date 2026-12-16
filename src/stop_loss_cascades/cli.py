@@ -815,6 +815,69 @@ def backtest_report(
     typer.echo(f"wrote {summary}")
 
 
+@app.command("build-episodes")
+def build_episodes(
+    symbol: str | None = SymbolOpt,
+    start: datetime | None = StartOpt,
+    end: datetime | None = EndOpt,
+    config_dir: Path = ConfigDirOpt,
+    work_dir: Path = WorkDirOpt,
+    s3: bool = S3Opt,
+    force: bool = typer.Option(False, "--force", help="Rebuild months that are already built."),
+) -> None:
+    """Stage 4: market features and trades of every break event, one month at a time."""
+    from stop_loss_cascades.backtest.costs import CostParams
+    from stop_loss_cascades.config import load_config
+    from stop_loss_cascades.data import download as download_mod
+    from stop_loss_cascades.data import parquet, pipeline
+    from stop_loss_cascades.rl import episode_build
+
+    first, last = _development_window(config_dir, start, end)
+    config = load_config(config_dir)
+    store = _open_store(work_dir, s3, config_dir)
+    commit = parquet.current_commit()
+    excluded = _excluded_days(
+        store, "um", config_dir, config.assets.window.data_start, last, symbol
+    )
+    for sym in _market_symbols("um", symbol, config_dir):
+        klines = pipeline.load_month_parts(store, download_mod.Market.USD_M, "klines", sym)
+        for month in download_mod.month_starts(first, last):
+            status = episode_build.build_episodes_month(
+                store,
+                sym,
+                month,
+                buffer=config.events.break_event.threshold_bps / 10_000,
+                costs=CostParams.from_config(config.costs),
+                klines=klines,
+                unusable=excluded.get(sym, set()),
+                last_allowed=last,
+                commit=commit,
+                force=force,
+            )
+            typer.echo(f"{status} {sym} episodes {month:%Y-%m}")
+
+
+@app.command("cache-episodes")
+def cache_episodes(
+    symbol: str | None = SymbolOpt,
+    out: Path = typer.Option(Path("data") / "episode_cache", "--out", help="Cache folder."),
+    config_dir: Path = ConfigDirOpt,
+    work_dir: Path = WorkDirOpt,
+    s3: bool = S3Opt,
+) -> None:
+    """Stage 4: join the built episodes into the flat files the environment maps."""
+    from stop_loss_cascades.rl import episode_build
+    from stop_loss_cascades.rl.episode_cache import EpisodeCache
+
+    store = _open_store(work_dir, s3, config_dir)
+    try:
+        episode_build.write_cache(store, _market_symbols("um", symbol, config_dir), out)
+    except ValueError as exc:
+        raise _fail(str(exc)) from exc
+    cache = EpisodeCache.open(out)
+    typer.echo(f"wrote {out}: {len(cache)} episodes, {len(cache.tape[0])} trades")
+
+
 @app.command("train-classifier")
 def train_classifier(
     model: str = typer.Option("lightgbm", "--model", help="logistic or lightgbm."),
