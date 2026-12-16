@@ -91,21 +91,23 @@ Acceptance criteria:
 
 Goal: answer RQ2 and build the features the RL observation reuses.
 
-- [ ] Build the feature table at each break time, using only data before the break plus 250 ms latency
-- [ ] Train logistic regression and LightGBM per fold on the cascade-vs-reversal labels, plus the volatility-and-time-only comparison model
-- [ ] Report AUC, Brier score and reliability per fold; SHAP feature importance for LightGBM
-- [ ] Test H2: does continuation grow with the open-interest drop (decides H2), and with the peak volume z-score (secondary, exploratory)
-- [ ] Run the thresholded classifier as a trading baseline on the hardened backtester
-- [ ] Build CascadeEnv and an episode cache: per-event arrays precomputed so the environment steps fast
-- [ ] Give the agent the optional stop and target (9 actions; see decisions, 16 Dec 2026) and carry unfinished orders from one step to the next
+- [x] Build the feature table at each break time, using only data before the break plus 250 ms latency
+- [x] Train logistic regression and LightGBM per fold on the cascade-vs-reversal labels, plus the volatility-and-time-only comparison model
+- [x] Report AUC per fold (Brier score, reliability and SHAP cut by the gate)
+- [x] Test H2: does continuation grow with the open-interest drop (decides H2), and with the peak volume z-score (secondary, exploratory)
+- [ ] ~~Run the thresholded classifier as a trading baseline on the hardened backtester~~ (cut by the gate; its probabilities are stored for Stage 5)
+- [x] Build CascadeEnv and an episode cache: per-event arrays precomputed so the environment steps fast
+- [x] Give the agent the optional stop and target (9 actions; see decisions, 16 Dec 2026) and carry unfinished orders from one step to the next
 
 Acceptance criteria:
 
-- [ ] RQ2 table and plots committed in `reports/stage4/`
-- [ ] Feature-leakage test passes: features are unchanged when all data after the break is deleted
-- [ ] CascadeEnv passes Gymnasium's `check_env` and runs at least 3,000 steps a second on one core
+- [x] RQ2 table and plots committed in `reports/stage4/`
+- [x] Feature-leakage test passes: features are unchanged when all data after the break is deleted
+- [x] CascadeEnv passes Gymnasium's `check_env` and runs at least 3,000 steps a second on one core
 
 Gate. If RQ1 failed at the Stage 2 gate, the supervised steps are cut to the classifier check (AUC only), and the CascadeEnv step still happens.
+
+**Outcome (16 Dec 2026).** RQ2 is met: average test AUC 0.643, 0.045 above volatility and time alone. H2 passes its criterion with a very small correlation (+0.049), all of it in the first 5 minutes. Neither makes the trade pay. The environment runs at 14,000 steps a second or more. See [reports/stage4/](../reports/stage4/NOTES.md).
 
 ## Stage 5: RL experiments (12-18 Jan 2027)
 

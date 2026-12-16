@@ -1,0 +1,53 @@
+check,case,n,value,ci_lower,ci_upper
+start beyond the level,0 to 0.1 sigma: share cascade,22100,0.3340,,
+start beyond the level,0 to 0.1 sigma: share reversal,22100,0.3114,,
+start beyond the level,0.1 to 0.2 sigma: share cascade,7173,0.3891,,
+start beyond the level,0.1 to 0.2 sigma: share reversal,7173,0.2207,,
+start beyond the level,0.2 to 0.5 sigma: share cascade,1872,0.4551,,
+start beyond the level,0.2 to 0.5 sigma: share reversal,1872,0.1191,,
+start beyond the level,0.5 to 99 sigma: share cascade,1122,0.7175,,
+start beyond the level,0.5 to 99 sigma: share reversal,1122,0.0000,,
+AUC,all events: LightGBM AUC,12804,0.6427,0.6320,0.6537
+AUC,all events: lead over volatility and time,12804,0.0451,0.0347,0.0552
+AUC,breaks under 0.2 sigma beyond the level: LightGBM AUC,11658,0.6045,0.5920,0.6168
+AUC,breaks under 0.2 sigma beyond the level: lead over volatility and time,11658,0.0466,0.0350,0.0578
+AUC,labels counted from the break price: LightGBM AUC,13263,0.6202,0.6092,0.6324
+AUC,labels counted from the break price: lead over volatility and time,13263,0.0564,0.0448,0.0678
+AUC,without distance from the level: LightGBM AUC,12804,0.6367,0.6257,0.6478
+AUC,without distance from the level: lead over volatility and time,12804,0.0390,0.0289,0.0489
+AUC,without past returns: LightGBM AUC,12804,0.6202,0.6102,0.6312
+AUC,without past returns: lead over volatility and time,12804,0.0226,0.0141,0.0315
+AUC,without flow: LightGBM AUC,12804,0.6437,0.6333,0.6545
+AUC,without flow: lead over volatility and time,12804,0.0460,0.0357,0.0558
+AUC,without open interest and funding: LightGBM AUC,12804,0.6381,0.6276,0.6488
+AUC,without open interest and funding: lead over volatility and time,12804,0.0404,0.0300,0.0505
+AUC,without level types and count: LightGBM AUC,12804,0.6393,0.6288,0.6504
+AUC,without level types and count: lead over volatility and time,12804,0.0416,0.0314,0.0518
+hold 60 minutes with the break,fifth 1 of probability: mean gross bps,4008,-35.6702,-81.8031,-9.6206
+hold 60 minutes with the break,fifth 1 of probability: mean net bps,4008,-57.8652,-107.5359,-29.6325
+hold 60 minutes with the break,fifth 2 of probability: mean gross bps,4007,5.5840,1.3295,10.0051
+hold 60 minutes with the break,fifth 2 of probability: mean net bps,4007,-10.7583,-14.9818,-6.3706
+hold 60 minutes with the break,fifth 3 of probability: mean gross bps,4007,5.8957,1.9800,9.7806
+hold 60 minutes with the break,fifth 3 of probability: mean net bps,4007,-9.3102,-13.1132,-5.5587
+hold 60 minutes with the break,fifth 4 of probability: mean gross bps,4007,7.2962,2.1424,13.3417
+hold 60 minutes with the break,fifth 4 of probability: mean net bps,4007,-7.6357,-12.5712,-1.9955
+hold 60 minutes with the break,fifth 5 of probability: mean gross bps,4005,25.6949,4.5836,62.6020
+hold 60 minutes with the break,fifth 5 of probability: mean net bps,4005,10.2184,-9.4961,44.5636
+hold 60 minutes with the break,"fifth 1 of probability, without 2025-10-10: mean gross bps",3954,-14.9145,-22.8331,-7.6771
+hold 60 minutes with the break,"fifth 1 of probability, without 2025-10-10: mean net bps",3954,-35.6230,-44.3750,-27.6610
+hold 60 minutes with the break,"fifth 2 of probability, without 2025-10-10: mean gross bps",3989,5.1924,0.9188,9.5703
+hold 60 minutes with the break,"fifth 2 of probability, without 2025-10-10: mean net bps",3989,-11.1599,-15.4201,-6.8149
+hold 60 minutes with the break,"fifth 3 of probability, without 2025-10-10: mean gross bps",3993,5.4759,1.7143,9.4280
+hold 60 minutes with the break,"fifth 3 of probability, without 2025-10-10: mean net bps",3993,-9.7279,-13.3742,-5.8666
+hold 60 minutes with the break,"fifth 4 of probability, without 2025-10-10: mean gross bps",3990,5.4981,1.1626,10.0750
+hold 60 minutes with the break,"fifth 4 of probability, without 2025-10-10: mean net bps",3990,-9.1771,-13.4923,-4.6744
+hold 60 minutes with the break,"fifth 5 of probability, without 2025-10-10: mean gross bps",3980,8.6576,3.6376,14.5148
+hold 60 minutes with the break,"fifth 5 of probability, without 2025-10-10: mean net bps",3980,-5.5752,-10.3769,-0.0615
+hold 60 minutes with the break,probability at least 0.5: mean gross bps,14153,12.0996,4.4410,24.7706
+hold 60 minutes with the break,probability at least 0.5: mean net bps,14153,-3.1943,-10.3395,8.5272
+hold 60 minutes with the break,all: mean gross bps,20034,1.7559,0.0394,3.5062
+hold 60 minutes with the break,all: mean net bps,20034,-15.0749,-17.5586,-12.9732
+open-interest drop and continuation in sigma,first 5 minutes,32973,0.1507,0.1381,0.1645
+volume z-score and continuation in sigma,first 5 minutes,32740,0.3063,0.2940,0.3184
+open-interest drop and continuation in sigma,added after 5 minutes,32973,-0.0836,-0.0964,-0.0711
+volume z-score and continuation in sigma,added after 5 minutes,32740,-0.1055,-0.1201,-0.0904
