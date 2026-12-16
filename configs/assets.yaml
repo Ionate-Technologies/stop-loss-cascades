@@ -70,11 +70,28 @@ quality:
   gap_rule:  # whether a silence of more than 60 seconds between trades excludes the day
     um: true
     cm: false  # the coin-margined validation contracts trade thinly; quiet minutes are normal
+    supplementary: false  # the survivorship coins outside the main four, for the same reason
   keep_days:  # days kept although a check fails, each with its reason
     - symbol: AVAXUSDT
       date: 2025-10-10
       check: price_outliers
       reason: Real crash on 10 Oct 2025; the prices are genuine trades, not bad data.
+    - symbol: CRVUSDT
+      date: 2025-10-10
+      check: price_outliers
+      reason: The same crash of 10 Oct 2025.
+    - symbol: DOTUSDT
+      date: 2025-10-10
+      check: price_outliers
+      reason: The same crash of 10 Oct 2025.
+    - symbol: LUNAUSDT
+      date: 2022-05-11
+      check: price_outliers
+      reason: The collapse of LUNA, the kind of event the survivorship test is about.
+    - symbol: LUNAUSDT
+      date: 2022-05-12
+      check: price_outliers
+      reason: The collapse of LUNA, the kind of event the survivorship test is about.
 
 storage:
   s3:

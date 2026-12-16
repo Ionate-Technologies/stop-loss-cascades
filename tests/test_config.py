@@ -40,7 +40,13 @@ def test_assets(cfg: ProjectConfig) -> None:
     assert liq.validation_only
     assert cfg.assets.datasets.klines.interval == "1m"
     assert len(cfg.assets.survivorship_universe) == 20
-    assert cfg.assets.quality.gap_rule == {"um": True, "cm": False}
+    assert cfg.assets.quality.gap_rule == {
+        "um": True,
+        "cm": False,
+        "supplementary": False,
+    }
+    assert cfg.assets.gap_rule_for("um", "BTCUSDT")
+    assert not cfg.assets.gap_rule_for("um", "LUNAUSDT")
     kept = cfg.assets.quality.keep_days[0]
     assert (kept.symbol, kept.date, kept.check) == (
         "AVAXUSDT",
