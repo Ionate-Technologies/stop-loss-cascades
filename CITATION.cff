@@ -3,7 +3,9 @@ message: "If you use this work, please cite it as below."
 title: "Stop-Loss Cascades"
 type: software
 authors:
-  - name: "Ionate Technologies"
+  - family-names: Pathak
+    given-names: Devaansh
+    affiliation: "Ionate Technologies"
 license: Apache-2.0
 repository-code: "https://github.com/Ionate-Technologies/stop-loss-cascades"
 version: 0.1.0
