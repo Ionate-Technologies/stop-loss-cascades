@@ -134,15 +134,17 @@ Acceptance criteria:
 
 Goal: final, untouched numbers.
 
-- [ ] Freeze code and configs; tag the release candidate
-- [ ] Retrain the final classifier and variants A and B (5 seeds) on Jan 2022 - May 2026
-- [ ] Run the holdout once, on Jun - Nov 2026, and report every result as it comes out
-- [ ] Run the robustness splits and the Deflated Sharpe Ratio
+- [x] Freeze code and configs; tag the release candidate
+- [x] Retrain the final classifier and variants A and B (5 seeds) on Jan 2022 - May 2026
+- [x] Run the holdout once, on Jun - Nov 2026, and report every result as it comes out
+- [x] Run the robustness splits and the Deflated Sharpe Ratio
 
 Acceptance criteria:
 
-- [ ] Holdout results committed unedited in `reports/holdout/`, with the run's commit hash
-- [ ] Robustness tables complete
+- [x] Holdout results committed unedited in `reports/holdout/`, with the run's commit hash
+- [x] Robustness tables complete
+
+**Outcome (16 Dec 2026).** The holdout was run once, at `v0.9.0-rc1`, and every criterion came out as in development. The move after a break is 13.8 bps larger than after controls; the fixed rule loses 13.3 bps per trade after costs; the exploit gap is 69.9 bps (95% CI 41.0 to 98.8). RQ2 and H2 pass only narrowly. See [reports/holdout/](../reports/holdout/NOTES.md) and [reports/robustness/](../reports/robustness/README.md).
 
 ## Stage 7: Write-up, release and video (22-31 Jan 2027)
 
