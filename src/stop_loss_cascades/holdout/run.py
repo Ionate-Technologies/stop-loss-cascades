@@ -81,20 +81,29 @@ class Workspace:
 
 
 def excluded_days(
-    store: pipeline.Store, config: ProjectConfig, symbol: str, first: date, last: date
-) -> set[date]:
-    """Days the quality checks drop (or that are missing), under the rules of the main assets."""
+    store: pipeline.Store, config: ProjectConfig, symbols: list[str], last: date
+) -> dict[str, set[date]]:
+    """Days up to ``last`` that the quality checks drop or that are missing, per asset.
+
+    Read once by the parent process: the assets share the files with the check results.
+    """
     keep = {(k.symbol, k.date): (k.check, k.reason) for k in config.assets.quality.keep_days}
-    checked = quality.day_qualities(
-        pipeline.load_day_stats(store, Market.USD_M),
-        {symbol: (first, last)},
-        gap_rule=config.assets.gap_rule_for("um", symbol),
-        keep_days=keep,
-    )
-    return {r.day for r in checked if r.excluded}
+    stats, window = pipeline.load_day_stats(store, Market.USD_M), config.assets.window
+    out = {}
+    for symbol in symbols:
+        checked = quality.day_qualities(
+            stats,
+            {symbol: (window.data_start, last)},
+            gap_rule=config.assets.gap_rule_for("um", symbol),
+            keep_days=keep,
+        )
+        out[symbol] = {r.day for r in checked if r.excluded}
+    return out
 
 
-def build_symbol(symbol: str, plan: Plan, space: Workspace, commit: str) -> str:
+def build_symbol(
+    symbol: str, unusable: set[date], plan: Plan, space: Workspace, commit: str
+) -> str:
     """Events, control candidates, fixed-rule trades and episodes of one asset."""
     config, store = load_config(space.config_dir), space.open()
     params = EventParams.from_config(config)
@@ -105,7 +114,6 @@ def build_symbol(symbol: str, plan: Plan, space: Workspace, commit: str) -> str:
     levels = pl.read_parquet(local)
     funding = pipeline.load_funding(store, symbol)
     klines = pipeline.load_month_parts(store, Market.USD_M, "klines", symbol)
-    unusable = excluded_days(store, config, symbol, config.assets.window.data_start, plan.last)
     scenarios, buffer = rule.scenarios(config.costs), params.break_buffer
     for month in month_starts(plan.first, plan.last):
         build.build_events_month(
@@ -207,8 +215,10 @@ def run(
     cache, commit, n = space.root / CACHE, parquet.current_commit(), len(symbols)
     jobs = policy_jobs(config, plan, cache, runs)  # a missing model fails before the build
 
+    unusable = excluded_days(store, config, symbols, plan.last)
     with ProcessPoolExecutor(min(workers, n), mp_context=get_context("spawn")) as pool:
-        list(pool.map(build_symbol, symbols, [plan] * n, [space] * n, [commit] * n))
+        days = [unusable[s] for s in symbols]
+        list(pool.map(build_symbol, symbols, days, [plan] * n, [space] * n, [commit] * n))
     params, settings = EventParams.from_config(config), study_settings(config)
     events = build.load_dataset(store, Market.USD_M, "events", symbols).sort("symbol", "ts_ms")
     matched = draw_all_controls(store, events, symbols, params)
@@ -234,7 +244,7 @@ def run(
     dropped = [
         {"symbol": s, "date": day}
         for s in symbols
-        for day in sorted(excluded_days(store, config, s, plan.first, plan.last))
+        for day in sorted(d for d in unusable[s] if d >= plan.first)
     ]
     tables = {
         "excluded_days": pl.DataFrame(dropped, schema={"symbol": pl.String, "date": pl.Date}),
