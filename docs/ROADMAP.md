@@ -113,20 +113,22 @@ Gate. If RQ1 failed at the Stage 2 gate, the supervised steps are cut to the cla
 
 Goal: answer RQ3.
 
-- [ ] Tune PPO on the fold 1 validation period, within the 20-configuration budget, using variant B; freeze the configuration
-- [ ] Train variants A and B: 5 seeds x 4 folds each, 40 runs
-- [ ] Train ablations C1-C7: 3 seeds on fold 4, 21 runs
-- [ ] Evaluate every policy on the hardened backtester; evaluate variant A on the naive backtester too
-- [ ] Compute the exploit gap and per-flaw attribution; compare the policies against all baselines
-- [ ] Record behaviour: action frequencies, holding times and P&L by level type, to explain how each flaw was exploited
+- [x] Tune PPO on the fold 1 validation period, within the 20-configuration budget, using variant B; freeze the configuration
+- [x] Train variants A and B: 5 seeds x 4 folds each, 40 runs
+- [x] Train ablations C1-C7: 3 seeds on fold 4, 21 runs
+- [x] Evaluate every policy on the hardened backtester; evaluate variant A on the naive backtester too
+- [x] Compute the exploit gap and per-flaw attribution; compare the policies against all baselines
+- [x] Record behaviour: action frequencies, holding times and P&L by level type, to explain how each flaw was exploited
 
 Compute: 61 runs of 5 million steps on one 16-vCPU compute-optimised EC2 instance, run in parallel. The instance is stopped after each batch.
 
 Acceptance criteria:
 
-- [ ] All 61 runs logged in `runs/registry.parquet`, with config, seed, fold and git commit
-- [ ] Exploit-gap table with CIs and per-flaw attribution committed in `reports/stage5/`
-- [ ] At least one replayed episode per flaw showing the exploit, saved as a plot for the write-up
+- [x] All runs (64 training, 20 tuning) logged in `runs/registry.parquet`, with config, seed, fold and git commit
+- [x] Exploit-gap table with CIs and per-flaw attribution committed in `reports/stage5/`
+- [x] At least one replayed episode per flaw showing the exploit, saved as a plot for the write-up
+
+**Outcome (16 Dec 2026).** RQ3 is answered: the naive-trained agent reports +10.5 bps per episode and loses 81.0 on the hardened backtester, an exploit gap of 91.4 bps (95% CI 68.1 to 114.8). Missing fees and funding is the flaw that matters most; no single flaw was enough to report a profit. The agent trained on the hardened backtester mostly learns not to trade. Three control runs were added for the survivorship ablation (64 training runs, not 61). See [reports/stage5/](../reports/stage5/NOTES.md).
 
 ## Stage 6: Holdout and analysis (19-21 Jan 2027)
 

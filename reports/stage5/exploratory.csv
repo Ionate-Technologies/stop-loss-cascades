@@ -1,0 +1,10 @@
+backtester,episodes,net_bps,gross_bps,fee_bps,impact_bps,positions,same_price_share
+hardened,3535.0000,-88.0715,10.3401,84.2625,14.1479,13.3874,0.0000
+hardened + fill_at_touch,3535.0000,-94.5200,9.8525,88.3106,16.0608,13.7460,0.0000
+hardened + bar_close_exec,3535.0000,-169.3470,-0.4275,125.7896,43.1287,15.2979,0.5731
+hardened + optimistic_intrabar,3535.0000,-86.0720,12.4078,84.2946,14.1840,13.3846,0.0000
+hardened + fill_at_touch + optimistic_intrabar,3535.0000,-92.1702,12.2351,88.3255,16.0787,13.7460,0.0000
+naive,3535.0000,11.9640,11.9640,0.0000,0.0000,15.5032,0.3769
+naive - fill_at_touch,3535.0000,0.2202,0.2202,0.0000,0.0000,15.4813,0.5601
+naive - bar_close_exec,3535.0000,5.0768,5.0768,0.0000,0.0000,16.6505,0.0196
+naive - fill_at_touch - bar_close_exec,3535.0000,3.8708,3.8708,0.0000,0.0000,16.6997,0.0197
