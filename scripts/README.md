@@ -18,11 +18,12 @@
 | `predictability-report` | 4 | The classifier check (RQ2) and the H2 test |
 | `tune-rl` | 5 | Try the 20 PPO configurations on the validation period |
 | `train-rl` | 5 | Train the PPO policies, in parallel |
-| `evaluate` | 5 | Evaluate policies and compute the exploit gap |
+| `evaluate` | 5 | Play every trained policy on its test events |
+| `exploit-report` | 5 | Exploit gap, attribution, baselines; write `reports/stage5/` |
 | `holdout` | 6 | Run the locked holdout once (needs `--confirm-frozen` and a clean git tree) |
 | `report` | 7 | Build report tables and plots |
 
-`download`, `build-parquet`, `build-manifest`, `quality-report`, `build-levels`, `detect-events`, `validate-proxy`, `event-study`, `backtest`, `build-episodes`, `cache-episodes` and `predictability-report`, `tune-rl` and `train-rl` work. The commands from `evaluate` down are still stubs that raise `NotImplementedError`.
+`download`, `build-parquet`, `build-manifest`, `quality-report`, `build-levels`, `detect-events`, `validate-proxy`, `event-study`, `backtest`, `build-episodes`, `cache-episodes` and `predictability-report`, `tune-rl`, `train-rl`, `evaluate` and `exploit-report` work. `holdout` and `report` are still stubs that raise `NotImplementedError`.
 
 Two more scripts belong to Stage 4: `env_speed.py` measures steps a second on a built cache, and `predictability_checks.py` writes the exploratory checks in `reports/stage4/`.
 

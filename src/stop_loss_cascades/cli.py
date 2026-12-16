@@ -936,6 +936,9 @@ def predictability_report(
 CacheOpt = typer.Option(
     Path("data") / "episode_cache", "--cache", help="Folder written by cache-episodes."
 )
+UniverseCacheOpt = typer.Option(
+    Path("data") / "universe_cache", "--universe-cache", help="Cache for C6 and B20."
+)
 RunsOpt = typer.Option(Path("runs"), "--runs", help="Folder for models and the run registry.")
 WorkersOpt = typer.Option(1, "--workers", min=1, help="Runs at the same time, one core each.")
 StepsOpt = typer.Option(None, "--steps", help="Shorten the runs, for timing only; not logged.")
@@ -999,9 +1002,7 @@ def train_rl(
     fold: int | None = FoldOpt,
     seed: int | None = typer.Option(None, "--seed", help="One seed only."),
     cache: Path = CacheOpt,
-    universe_cache: Path = typer.Option(
-        Path("data") / "universe_cache", "--universe-cache", help="Cache for C6 and B20."
-    ),
+    universe_cache: Path = UniverseCacheOpt,
     runs: Path = RunsOpt,
     workers: int = WorkersOpt,
     steps: int | None = StepsOpt,
@@ -1033,15 +1034,84 @@ def train_rl(
 
 @app.command()
 def evaluate(
-    variant: str = typer.Option(
-        "B", "--variant", help="Training variant: A (naive), B (hardened) or C1-C7."
-    ),
-    fold: int | None = FoldOpt,
-    seed: int = SeedOpt,
+    cache: Path = CacheOpt,
+    universe_cache: Path = UniverseCacheOpt,
+    runs: Path = RunsOpt,
+    workers: int = WorkersOpt,
     config_dir: Path = ConfigDirOpt,
+    work_dir: Path = WorkDirOpt,
+    s3: bool = S3Opt,
 ) -> None:
-    """Stage 5: evaluate trained policies and compute the exploit gap."""
-    raise NotImplementedError("TODO(Stage 5): evaluate policies and compute the exploit gap")
+    """Stage 5: play every trained policy on its test events and store the episodes."""
+    import polars as pl
+
+    from stop_loss_cascades.config import load_config
+    from stop_loss_cascades.data import parquet
+    from stop_loss_cascades.events import build
+    from stop_loss_cascades.rl import evaluate as evaluation
+
+    config = load_config(config_dir)
+    jobs = evaluation.evaluation_jobs(config, cache, universe_cache, runs)
+    missing = sorted({j.run_id for j in jobs if not j.model.exists()})
+    if missing:
+        raise _fail(f"not trained yet: {', '.join(missing)}")
+    episodes = pl.concat(evaluation.run_jobs(jobs, workers, config_dir), how="vertical_relaxed")
+    steps = evaluation.replays(episodes, config, cache, universe_cache, runs)
+    curves = pl.concat(
+        pl.read_csv(runs / run_id / "curve.csv").with_columns(
+            pl.lit(run_id).alias("run_id"), pl.lit(variant).alias("variant")
+        )
+        for run_id, variant in sorted({(j.run_id, j.variant) for j in jobs})
+    )
+    store = _open_store(work_dir, s3, config_dir)
+    for name, table in (("episodes", episodes), ("replays", steps), ("curves", curves)):
+        path = build.processed_file(store, "um", "policy_results", f"{name}.parquet")
+        store.publish(parquet.write_parquet(table, path))
+    typer.echo(f"played {episodes.height} episodes in {len(jobs)} policy and backtester pairs")
+
+
+@app.command("exploit-report")
+def exploit_report(
+    cache: Path = CacheOpt,
+    runs: Path = RunsOpt,
+    draws: int = typer.Option(100, "--draws", help="Random-entry repetitions."),
+    out: Path = typer.Option(Path("reports"), "--out", help="Reports folder."),
+    config_dir: Path = ConfigDirOpt,
+    work_dir: Path = WorkDirOpt,
+    s3: bool = S3Opt,
+) -> None:
+    """Stage 5: exploit gap, attribution, behaviour and baselines; writes reports/stage5/."""
+    from stop_loss_cascades.config import load_config
+    from stop_loss_cascades.eval import reports
+    from stop_loss_cascades.rl import gap, results
+    from stop_loss_cascades.rl import report as stage_report
+
+    config = load_config(config_dir)
+    store = _open_store(work_dir, s3, config_dir)
+    try:
+        episodes, steps, curves = results.load_results(store)
+    except ValueError as exc:
+        raise _fail(str(exc)) from exc
+    last = max(f.id for f in config.folds.folds)
+    tables = {
+        "gap": gap.gap_table(episodes),
+        "attribution": gap.attribution_table(episodes, last),
+        "policies": gap.policy_table(episodes, config),
+        "levels": gap.level_table(episodes),
+        "baselines": results.baseline_table(store, episodes, cache, config, draws),
+    }
+    for name, table in tables.items():
+        reports.write_table(table, stage_report.STAGE, name, out)
+    results.log_metrics(episodes, runs / "run_results.csv")
+    stage_report.plot_gap(tables["gap"], out)
+    stage_report.plot_attribution(tables["attribution"], out)
+    stage_report.plot_actions(tables["policies"], out)
+    stage_report.plot_curves(curves, out)
+    stage_report.plot_replays(steps, out)
+    summary = stage_report.write_summary(
+        out, tables["gap"], tables["attribution"], tables["policies"], tables["baselines"]
+    )
+    typer.echo(f"wrote {summary}")
 
 
 @app.command()
