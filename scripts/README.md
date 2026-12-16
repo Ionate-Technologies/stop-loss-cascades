@@ -13,7 +13,9 @@
 | `validate-proxy` | 2 | Validate the liquidation proxy against snapshots |
 | `event-study` | 2 | Draw matched controls, answer RQ1 and RQ4, write `reports/stage2/` |
 | `backtest` | 3 | Run the naive, hardened or single-flaw backtester |
-| `train-classifier` | 4 | Train the cascade-vs-reversal classifier |
+| `build-episodes` | 4 | Market features and trades of every break event |
+| `cache-episodes` | 4 | Join the episodes into the files the environment maps |
+| `predictability-report` | 4 | The classifier check (RQ2) and the H2 test |
 | `train-rl` | 5 | Train a PPO policy |
 | `evaluate` | 5 | Evaluate policies and compute the exploit gap |
 | `holdout` | 6 | Run the locked holdout once (needs `--confirm-frozen` and a clean git tree) |

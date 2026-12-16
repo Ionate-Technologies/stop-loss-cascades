@@ -878,15 +878,52 @@ def cache_episodes(
     typer.echo(f"wrote {out}: {len(cache)} episodes, {len(cache.tape[0])} trades")
 
 
-@app.command("train-classifier")
-def train_classifier(
-    model: str = typer.Option("lightgbm", "--model", help="logistic or lightgbm."),
-    fold: int | None = FoldOpt,
+@app.command("predictability-report")
+def predictability_report(
+    cache: Path = typer.Option(
+        Path("data") / "episode_cache", "--cache", help="Folder written by cache-episodes."
+    ),
     seed: int = SeedOpt,
+    resamples: int | None = typer.Option(
+        None, "--resamples", help="Bootstrap resamples. Default: the configured 10,000."
+    ),
+    out: Path = typer.Option(Path("reports"), "--out", help="Reports folder."),
     config_dir: Path = ConfigDirOpt,
+    work_dir: Path = WorkDirOpt,
+    s3: bool = S3Opt,
 ) -> None:
-    """Stage 4: train the cascade-vs-reversal classifier per fold."""
-    raise NotImplementedError("TODO(Stage 4): train the cascade-vs-reversal classifier")
+    """Stage 4: the classifier check (RQ2) and the H2 test; writes reports/stage4/."""
+    from stop_loss_cascades.config import load_config
+    from stop_loss_cascades.data import download as download_mod
+    from stop_loss_cascades.data import parquet
+    from stop_loss_cascades.eval import reports
+    from stop_loss_cascades.events import build, forced_flow
+    from stop_loss_cascades.models import classifier
+    from stop_loss_cascades.models import report as stage_report
+    from stop_loss_cascades.rl.episode_cache import EVENTS_FILE, EpisodeCache
+
+    if not (cache / EVENTS_FILE).exists():
+        raise _fail(f"no episode cache in {cache}; run build-episodes and cache-episodes first")
+    config = load_config(config_dir)
+    bootstrap = config.folds.statistics.bootstrap
+    settings = (resamples or bootstrap.resamples, bootstrap.confidence_level, seed)
+    store = _open_store(work_dir, s3, config_dir)
+    symbols = _market_symbols("um", None, config_dir)
+
+    features = classifier.break_features(EpisodeCache.open(cache))
+    predictions = classifier.predict_folds(features, config.folds, seed)
+    path = build.processed_file(store, "um", "classifier_predictions", "predictions.parquet")
+    store.publish(parquet.write_parquet(predictions, path))
+    auc, *judged = classifier.auc_table(predictions, *settings)
+    assets = classifier.asset_table(predictions)
+    events = build.load_dataset(store, download_mod.Market.USD_M, "events", symbols)
+    h2, deciding = forced_flow.h2_table(events, *settings)
+    for table, name in ((auc, "auc"), (assets, "auc_by_asset"), (h2, "h2")):
+        reports.write_table(table, stage_report.STAGE, name, out)
+    stage_report.plot_auc(auc, out)
+    stage_report.plot_h2(h2, out)
+    summary = stage_report.write_summary(out, auc, tuple(judged), assets, h2, deciding)
+    typer.echo(f"wrote {summary}")
 
 
 @app.command("train-rl")
