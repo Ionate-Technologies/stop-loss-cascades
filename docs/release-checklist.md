@@ -6,8 +6,8 @@ Public release is due by 31 January 2027. Complete every item before the reposit
 
 - [ ] Code and configs are frozen
 - [ ] Release candidate is tagged
-- [ ] Holdout run once on Jun - Nov 2026
-- [ ] Holdout results committed unedited in `reports/holdout/`, with the run's commit hash
+- [x] Holdout run once on Jun - Nov 2026
+- [x] Holdout results committed unedited in `reports/holdout/`, with the run's commit hash
 
 ## Results
 

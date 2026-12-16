@@ -20,7 +20,8 @@
 | `train-rl` | 5 | Train the PPO policies, in parallel |
 | `evaluate` | 5 | Play every trained policy on its test events |
 | `exploit-report` | 5 | Exploit gap, attribution, baselines; write `reports/stage5/` |
-| `holdout` | 6 | Run the locked holdout once (needs `--confirm-frozen` and a clean git tree) |
+| `holdout` | 6 | Run the locked holdout once (needs `--confirm-frozen` and a clean git tree); `--rehearse` runs the same steps on development months |
+| `robustness` | 6 | Robustness splits and the Deflated Sharpe Ratio, after the holdout |
 | `report` | 7 | Build report tables and plots |
 
 `download`, `build-parquet`, `build-manifest`, `quality-report`, `build-levels`, `detect-events`, `validate-proxy`, `event-study`, `backtest`, `build-episodes`, `cache-episodes` and `predictability-report`, `tune-rl`, `train-rl`, `evaluate` and `exploit-report` work. `holdout` and `report` are still stubs that raise `NotImplementedError`.
