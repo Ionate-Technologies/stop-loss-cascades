@@ -15,6 +15,7 @@ import numpy as np
 from gymnasium import spaces
 
 from stop_loss_cascades.backtest.flags import HARDENED, FlawSet
+from stop_loss_cascades.features.build import MARKET_FIELDS
 
 if TYPE_CHECKING:
     from stop_loss_cascades.rl.episode_cache import EpisodeCache
@@ -23,27 +24,7 @@ TARGET_POSITIONS: tuple[float, ...] = (0.0, -0.5, -1.0, 0.5, 1.0)
 """Flat, short 50%, short 100%, long 50%, long 100% of the reference notional."""
 
 OBS_FIELDS: tuple[str, ...] = (
-    "level_prev_day",
-    "level_prev_week",
-    "level_week_52",
-    "level_swing_4h",
-    "level_round_number",
-    "break_direction",
-    "distance_from_level",
-    "merged_level_count",
-    "ret_15s",
-    "ret_1m",
-    "ret_5m",
-    "ret_15m",
-    "ret_60m",
-    "flow_z_peak_10s",
-    "flow_z_peak_60s",
-    "liquidation_proxy",
-    "oi_change",
-    "funding_rate",
-    "sigma",
-    "tod_sin",
-    "tod_cos",
+    *MARKET_FIELDS,
     "position",
     "unrealised_pnl",
     "time_since_break",

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import polars as pl
-import pytest
 
 from stop_loss_cascades.features.build import build_event_features
 
@@ -11,8 +10,8 @@ LATENCY_MS = 250
 SYMBOL = "BTCUSDT"
 
 
-def _synthetic_inputs() -> tuple[list[dict[str, object]], pl.DataFrame, pl.DataFrame, pl.DataFrame]:
-    """A tiny tape, 1-second table and level table around two break events."""
+def _synthetic_inputs() -> tuple[list[dict[str, object]], pl.DataFrame, pl.DataFrame]:
+    """A tiny tape, and 1-second table around two break events."""
     trade_ts = [i * 500 for i in range(0, 7_200)]
     prices = [30_000.0 - 0.5 * (i % 400) for i in range(len(trade_ts))]
     trades = pl.DataFrame(
@@ -35,15 +34,6 @@ def _synthetic_inputs() -> tuple[list[dict[str, object]], pl.DataFrame, pl.DataF
             "funding_rate": [0.0001] * len(seconds),
         }
     )
-    levels = pl.DataFrame(
-        {
-            "symbol": [SYMBOL, SYMBOL],
-            "level_type": ["round_number", "prev_day"],
-            "side": ["low", "low"],
-            "price": [29_900.0, 29_950.0],
-            "available_from": [0, 0],
-        }
-    )
     events = [
         {
             "symbol": SYMBOL,
@@ -60,27 +50,21 @@ def _synthetic_inputs() -> tuple[list[dict[str, object]], pl.DataFrame, pl.DataF
             "level_types": ("prev_day",),
         },
     ]
-    return events, trades, one_second, levels
+    return events, trades, one_second
 
 
-@pytest.mark.xfail(
-    raises=NotImplementedError,
-    strict=True,
-    reason="Stage 4: feature construction not implemented yet",
-)
 def test_features_unchanged_when_future_data_deleted() -> None:
     """For every event, the feature vector computed from the full dataset is identical
     to the one computed after deleting all data after break time + 250 ms.
     """
-    events, trades, one_second, levels = _synthetic_inputs()
+    events, trades, one_second = _synthetic_inputs()
 
     for event in events:
         cutoff = int(event["break_ts_ms"]) + LATENCY_MS  # type: ignore[call-overload]
-        full = build_event_features(event, trades, one_second, levels)
+        full = build_event_features(event, trades, one_second)
         truncated = build_event_features(
             event,
             trades.filter(pl.col("ts_ms") <= cutoff),
             one_second.filter(pl.col("ts_ms") <= cutoff),
-            levels.filter(pl.col("available_from") <= cutoff),
         )
         assert full == truncated
