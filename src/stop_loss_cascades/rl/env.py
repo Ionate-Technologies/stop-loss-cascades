@@ -145,6 +145,16 @@ class CascadeEnv(gym.Env[np.ndarray, int]):
         info = self._summary() if done else {}
         return self._observe(), float(reward), done, False, info
 
+    @property
+    def price(self) -> float:
+        """Last trade price at the current step."""
+        return float(self._prices[self._k])
+
+    @property
+    def net_bps(self) -> float:
+        """Net result so far, open position marked at the last price."""
+        return self._equity / self.costs.reference_capital_usd * BPS
+
     # ---------------------------------------------------------------------- episode
 
     def _start(self, episode: Episode) -> None:
@@ -273,7 +283,7 @@ class CascadeEnv(gym.Env[np.ndarray, int]):
     def _summary(self) -> dict[str, Any]:
         """P&L of the finished episode in basis points of reference capital."""
         scale = BPS / self.costs.reference_capital_usd
-        net = self._equity * scale
+        net = self.net_bps
         return {
             "event": self.event,
             "net_bps": net,

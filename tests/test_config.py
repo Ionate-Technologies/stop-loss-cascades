@@ -149,6 +149,7 @@ def test_ppo(cfg: ProjectConfig) -> None:
     assert (p.n_steps, p.batch_size, p.total_timesteps) == (2048, 256, 5_000_000)
     assert (p.gamma, p.gae_lambda, p.ent_coef) == (0.99, 0.95, 0.01)
     assert p.tuning.budget_configurations == 20
+    assert (p.n_envs, p.reward_scale) == (8, 1.0)
     assert p.device == "cpu"
     env = p.env
     assert (env.episode_minutes, env.step_seconds, env.episode_steps) == (60, 15, 240)

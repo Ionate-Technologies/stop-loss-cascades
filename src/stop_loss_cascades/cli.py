@@ -933,17 +933,102 @@ def predictability_report(
     typer.echo(f"wrote {summary}")
 
 
-@app.command("train-rl")
-def train_rl(
-    variant: str = typer.Option(
-        "B", "--variant", help="Training variant: A (naive), B (hardened) or C1-C7."
-    ),
-    fold: int | None = FoldOpt,
-    seed: int = SeedOpt,
+CacheOpt = typer.Option(
+    Path("data") / "episode_cache", "--cache", help="Folder written by cache-episodes."
+)
+RunsOpt = typer.Option(Path("runs"), "--runs", help="Folder for models and the run registry.")
+WorkersOpt = typer.Option(1, "--workers", min=1, help="Runs at the same time, one core each.")
+StepsOpt = typer.Option(None, "--steps", help="Shorten the runs, for timing only; not logged.")
+
+
+@app.command("tune-rl")
+def tune_rl(
+    cache: Path = CacheOpt,
+    runs: Path = RunsOpt,
+    workers: int = WorkersOpt,
+    steps: int | None = StepsOpt,
+    out: Path = typer.Option(Path("reports"), "--out", help="Reports folder."),
     config_dir: Path = ConfigDirOpt,
 ) -> None:
-    """Stage 5: train a PPO policy on CascadeEnv."""
-    raise NotImplementedError("TODO(Stage 5): train a PPO policy")
+    """Stage 5: try the 20 PPO configurations on fold 1's validation period."""
+    from dataclasses import asdict
+
+    import polars as pl
+
+    from stop_loss_cascades.backtest.flags import HARDENED
+    from stop_loss_cascades.config import load_config
+    from stop_loss_cascades.eval import reports
+    from stop_loss_cascades.eval.folds import Split
+    from stop_loss_cascades.rl import evaluate as evaluation
+    from stop_loss_cascades.rl import train
+
+    config = load_config(config_dir)
+    specs = train.with_steps(train.tuning_runs(config), steps)
+    for run_id in train.run_all(specs, cache, runs, workers, config_dir):
+        typer.echo(f"trained {run_id}")
+    jobs = [
+        evaluation.EvalJob(
+            s.run_id, s.variant, s.fold, s.seed, Split.TUNE, "hardened", HARDENED,
+            cache, runs / s.run_id / train.MODEL_FILE,
+        )
+        for s in specs
+    ]  # fmt: skip
+    rows, scores = [], []
+    for spec, result in zip(specs, evaluation.run_jobs(jobs, workers, config_dir), strict=True):
+        metrics = {
+            "validation_net_bps": float(result["net_bps"].mean()),
+            "validation_gross_bps": float(result["gross_bps"].mean()),
+            "validation_orders": float(result["orders"].mean()),
+            "validation_episodes": result.height,
+        }
+        scores.append(metrics["validation_net_bps"])
+        rows.append({"run_id": spec.run_id, **asdict(spec.params), **metrics})
+        if steps is None:
+            train.register("tune", spec, runs, metrics, runs / "registry.parquet")
+    chosen = train.choose(specs, scores, config.ppo.tuning.tie_bps)
+    table = pl.DataFrame(rows).with_columns((pl.col("run_id") == chosen.run_id).alias("chosen"))
+    reports.write_table(table, "stage5", "tuning", out)
+    typer.echo(f"chosen: {chosen.run_id} {chosen.params}")
+
+
+@app.command("train-rl")
+def train_rl(
+    variant: str | None = typer.Option(
+        None, "--variant", help="A (naive), B (hardened), C1-C7 or B20. Default: all of them."
+    ),
+    fold: int | None = FoldOpt,
+    seed: int | None = typer.Option(None, "--seed", help="One seed only."),
+    cache: Path = CacheOpt,
+    universe_cache: Path = typer.Option(
+        Path("data") / "universe_cache", "--universe-cache", help="Cache for C6 and B20."
+    ),
+    runs: Path = RunsOpt,
+    workers: int = WorkersOpt,
+    steps: int | None = StepsOpt,
+    config_dir: Path = ConfigDirOpt,
+) -> None:
+    """Stage 5: train PPO policies on CascadeEnv; finished runs are skipped."""
+    from stop_loss_cascades.config import load_config
+    from stop_loss_cascades.rl import train
+
+    wanted = [
+        s
+        for s in train.with_steps(train.training_runs(load_config(config_dir)), steps)
+        if (variant is None or s.variant == variant)
+        and (fold is None or s.fold == fold)
+        and (seed is None or s.seed == seed)
+    ]
+    if not wanted:
+        raise _fail("no run of the plan matches these options")
+    for folder, specs in (
+        (cache, [s for s in wanted if s.variant not in train.UNIVERSE_VARIANTS]),
+        (universe_cache, [s for s in wanted if s.variant in train.UNIVERSE_VARIANTS]),
+    ):
+        by_id = {s.run_id: s for s in specs}
+        for run_id in train.run_all(specs, folder, runs, workers, config_dir):
+            if steps is None:
+                train.register("train", by_id[run_id], runs, {}, runs / "registry.parquet")
+            typer.echo(f"trained {run_id}")
 
 
 @app.command()
