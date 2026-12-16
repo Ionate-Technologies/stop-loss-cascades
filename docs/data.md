@@ -34,6 +34,7 @@ The C6 ablation uses the 20 perpetuals in `configs/assets.yaml` (`survivorship_u
 - 22,089 asset-days. 119 have no trades in the archive, nearly all on eight dates between 28 Aug and 14 Nov 2022 that the main four assets miss too.
 - Four asset-days hold prices more than 20% from their minute's median: LUNAUSDT on 11 and 12 May 2022 (its collapse), and CRVUSDT and DOTUSDT on 10 Oct 2025 (the crash for which AVAXUSDT was kept).
 - With the 60-second gap rule 5,811 asset-days (26%) would be excluded, up to 80% for CHRUSDT, because these contracts trade thinly. The rule is therefore off for this set, and four real crash days are kept (see [decisions](decisions.md), 16 Dec 2026). That leaves the 119 days without trades excluded.
+- 118,852 break events over the 20 coins, from 2,311 (LUNAUSDT, listed until May 2022) to 10,033 (BNBUSDT). Round-number steps follow the rule in [decisions](decisions.md), 16 Dec 2026.
 
 ## Liquidation snapshots: coin-margined only
 
