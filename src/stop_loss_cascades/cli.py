@@ -1236,5 +1236,26 @@ def report(
         typer.echo(f"wrote {path}")
 
 
+@app.command("build-dataset")
+def build_dataset(
+    runs: Path = RunsOpt,
+    out: Path = typer.Option(Path("data") / "release", "--out", help="Dataset folder to write."),
+    config_dir: Path = ConfigDirOpt,
+    work_dir: Path = WorkDirOpt,
+    s3: bool = S3Opt,
+) -> None:
+    """Stage 7: the released tables and their card. Writes local files; uploads nothing."""
+    from stop_loss_cascades import release
+    from stop_loss_cascades.config import load_config
+
+    store = _open_store(work_dir, s3, config_dir)
+    try:
+        rows = release.build(store, load_config(config_dir), runs, out, Path("reports"))
+    except ValueError as exc:
+        raise _fail(str(exc)) from exc
+    for name, count in rows.items():
+        typer.echo(f"{name}: {count:,} rows")
+
+
 if __name__ == "__main__":
     app()

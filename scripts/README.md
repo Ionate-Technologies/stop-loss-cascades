@@ -23,6 +23,7 @@
 | `holdout` | 6 | Run the locked holdout once (needs `--confirm-frozen` and a clean git tree); `--rehearse` runs the same steps on development months |
 | `robustness` | 6 | Robustness splits and the Deflated Sharpe Ratio, after the holdout |
 | `report` | 7 | Build the write-up's headline table and figures from the committed results |
+| `build-dataset` | 7 | Build the released tables and their card into a local folder |
 
 Two more scripts belong to Stage 4: `env_speed.py` measures steps a second on a built cache, and `predictability_checks.py` writes the exploratory checks in `reports/stage4/`.
 
