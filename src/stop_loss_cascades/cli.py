@@ -1227,11 +1227,13 @@ def robustness(
 
 @app.command()
 def report(
-    stage: int | None = typer.Option(None, "--stage", min=1, max=7, help="Stage to report on."),
-    config_dir: Path = ConfigDirOpt,
+    out: Path = typer.Option(Path("reports"), "--out", help="Reports folder to read and write."),
 ) -> None:
-    """Stage 7: build the committed tables and plots for the write-up."""
-    raise NotImplementedError("TODO(Stage 7): build report tables and plots")
+    """Stage 7: the write-up's headline table and figures, from the committed results."""
+    from stop_loss_cascades import writeup
+
+    for path in writeup.build(out):
+        typer.echo(f"wrote {path}")
 
 
 if __name__ == "__main__":

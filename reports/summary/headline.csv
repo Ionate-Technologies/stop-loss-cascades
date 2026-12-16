@@ -1,0 +1,10 @@
+result,unit,development_estimate,development_lower,development_upper,holdout_estimate,holdout_lower,holdout_upper
+Extra move after a break,bps,20.499114,18.524594,22.567535,13.774224,9.504132,17.502650
+"Fixed rule after costs, per trade",bps,-15.453956,-15.886241,-14.946909,-13.293319,-13.957290,-12.654563
+Cascade or reversal: AUC,auc,0.642742,0.631900,0.653392,0.651542,0.622428,0.680103
+AUC lead over volatility and time,auc,0.045052,0.034040,0.055467,0.027011,0.001490,0.051370
+Correlation with the open-interest drop,rho,0.049068,0.037020,0.061181,0.044616,0.003245,0.085608
+"Naive-trained agent, naive backtester",bps,10.467158,7.809657,13.124658,6.455315,2.033641,10.876990
+"Naive-trained agent, hardened backtester",bps,-80.970601,-102.122145,-59.819058,-63.432711,-89.764255,-37.101166
+Exploit gap,bps,91.437759,68.067824,114.807695,69.888026,40.978918,98.797133
+"Hardened-trained agent, hardened backtester",bps,-4.894959,-9.790254,0.000336,-3.032988,-8.439407,2.373431

@@ -11,15 +11,12 @@ from stop_loss_cascades.cli import app
 
 runner = CliRunner()
 
-STUB_COMMANDS = [
-    "report",
-]
 BUILT_COMMANDS = ["download", "build-parquet", "build-manifest", "quality-report", "build-levels"]
 BUILT_COMMANDS += ["detect-events", "validate-proxy", "event-study"]
 BUILT_COMMANDS += ["backtest", "backtest-report"]
 BUILT_COMMANDS += ["build-episodes", "cache-episodes", "predictability-report"]
 BUILT_COMMANDS += ["tune-rl", "train-rl", "evaluate", "exploit-report", "robustness"]
-ALL_COMMANDS = [*BUILT_COMMANDS, *STUB_COMMANDS, "holdout"]
+ALL_COMMANDS = [*BUILT_COMMANDS, "holdout", "report"]
 
 
 def test_help_lists_all_commands():
@@ -35,25 +32,18 @@ def test_command_help(name):
     assert result.exit_code == 0
 
 
-@pytest.mark.parametrize("name", STUB_COMMANDS)
-def test_stub_raises_not_implemented(name):
-    result = runner.invoke(app, [name])
-    assert isinstance(result.exception, NotImplementedError)
-    assert "TODO(Stage" in str(result.exception)
-
-
 def test_holdout_requires_confirm_flag(monkeypatch):
     monkeypatch.setattr(cli, "git_tree_is_clean", lambda repo_root=None: True)
     result = runner.invoke(app, ["holdout"])
     assert result.exit_code == 1
-    assert not isinstance(result.exception, NotImplementedError)
+    assert "Refusing to run the holdout" in result.output
 
 
 def test_holdout_refuses_dirty_tree(monkeypatch):
     monkeypatch.setattr(cli, "git_tree_is_clean", lambda repo_root=None: False)
     result = runner.invoke(app, ["holdout", "--confirm-frozen"])
     assert result.exit_code == 1
-    assert not isinstance(result.exception, NotImplementedError)
+    assert "Refusing to run the holdout" in result.output
 
 
 def test_git_tree_is_clean_false_outside_repo(tmp_path):
