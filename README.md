@@ -2,7 +2,7 @@
 
 An Ionate Technologies research project. Traders place stops and targets at the same widely watched price levels, so forced orders cluster there. This study tests, on historical Binance USD-M perpetual futures data, whether a break of such a level produces a continuation move larger than a matched random move, followed by a partial reversal. It then trains a reinforcement-learning agent to trade that round trip, once against a naive backtester with seven planted flaws and once against a hardened backtester that closes them. The headline metric is the exploit gap: how much of the naive-trained agent's apparent profit disappears under realistic execution. Both outcomes are publishable. If the effect survives costs, the write-up documents a real market microstructure effect and what agents do with it. If it does not, the write-up shows how backtesters manufacture alpha that does not exist.
 
-**Status:** Stages 0 to 3 done: data pipeline, event study and backtester. Results so far are in [reports/](reports/); Stage 4 is next.
+**Status:** Stages 0 to 4 done: data pipeline, event study, backtester, predictability check and training environment. Results so far are in [reports/](reports/); Stage 5 (the RL experiments) is next.
 
 > **Research-only notice.** This is historical research only. There is no live or paper trading, no order-placement code and no exchange API keys in this repository. It publishes no current levels, live signals or buy/sell guidance. Nothing here is financial advice.
 
