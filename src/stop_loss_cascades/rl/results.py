@@ -105,7 +105,9 @@ def baseline_table(
         paid = paid.select(
             pl.col("funding_time_ms").alias("ts_ms"), pl.col("funding_rate").alias("rate")
         )
-        result = gap.buy_and_hold(klines, paid, config, costs.taker_fee_bps)
+        result = gap.buy_and_hold(
+            klines, paid, config, costs.taker_fee_bps, played["fold"].unique().to_list()
+        )
         held.append({"strategy": f"Buy and hold {symbol}"} | result)
     table = pl.DataFrame(rows, infer_schema_length=None)
     return pl.concat([table, pl.DataFrame(held).drop("total_bps")], how="diagonal_relaxed")

@@ -39,13 +39,13 @@ def _pyplot():
     return plt
 
 
-def _save(plt, figure, name: str, root: Path) -> None:
+def _save(plt, figure, name: str, root: Path, stage: str = STAGE) -> None:
     figure.tight_layout()
-    reports.write_figure(figure, STAGE, name, root)
+    reports.write_figure(figure, stage, name, root)
     plt.close(figure)
 
 
-def plot_gap(gap: pl.DataFrame, root: Path) -> None:
+def plot_gap(gap: pl.DataFrame, root: Path, stage: str = STAGE) -> None:
     plt = _pyplot()
     figure, axis = plt.subplots(figsize=(7.5, 4))
     x = np.arange(gap.height)
@@ -56,7 +56,7 @@ def plot_gap(gap: pl.DataFrame, root: Path) -> None:
     axis.set_ylabel("Mean net result per episode (bps)")
     axis.set_title("The same naive-trained policies, judged by two backtesters")
     axis.legend(fontsize=8)
-    _save(plt, figure, "gap", root)
+    _save(plt, figure, "gap", root, stage)
 
 
 def plot_attribution(table: pl.DataFrame, root: Path) -> None:

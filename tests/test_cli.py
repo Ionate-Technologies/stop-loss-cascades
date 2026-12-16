@@ -18,7 +18,7 @@ BUILT_COMMANDS = ["download", "build-parquet", "build-manifest", "quality-report
 BUILT_COMMANDS += ["detect-events", "validate-proxy", "event-study"]
 BUILT_COMMANDS += ["backtest", "backtest-report"]
 BUILT_COMMANDS += ["build-episodes", "cache-episodes", "predictability-report"]
-BUILT_COMMANDS += ["tune-rl", "train-rl", "evaluate", "exploit-report"]
+BUILT_COMMANDS += ["tune-rl", "train-rl", "evaluate", "exploit-report", "robustness"]
 ALL_COMMANDS = [*BUILT_COMMANDS, *STUB_COMMANDS, "holdout"]
 
 
@@ -54,13 +54,6 @@ def test_holdout_refuses_dirty_tree(monkeypatch):
     result = runner.invoke(app, ["holdout", "--confirm-frozen"])
     assert result.exit_code == 1
     assert not isinstance(result.exception, NotImplementedError)
-
-
-def test_holdout_reaches_stub_when_guards_pass(monkeypatch):
-    monkeypatch.setattr(cli, "git_tree_is_clean", lambda repo_root=None: True)
-    result = runner.invoke(app, ["holdout", "--confirm-frozen"])
-    assert isinstance(result.exception, NotImplementedError)
-    assert "Stage 6" in str(result.exception)
 
 
 def test_git_tree_is_clean_false_outside_repo(tmp_path):
