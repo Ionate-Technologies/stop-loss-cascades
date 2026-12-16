@@ -47,6 +47,10 @@ def test_assets(cfg: ProjectConfig) -> None:
     }
     assert cfg.assets.gap_rule_for("um", "BTCUSDT")
     assert not cfg.assets.gap_rule_for("um", "LUNAUSDT")
+    steps = cfg.assets.all_round_number_steps
+    assert set(steps) == {x.symbol for x in cfg.assets.survivorship_universe}
+    assert (steps["BTCUSDT"], steps["AVAXUSDT"], steps["BTCBUSD"]) == (1000, 1, 1000)
+    assert steps["LUNAUSDT"] == 1
     kept = cfg.assets.quality.keep_days[0]
     assert (kept.symbol, kept.date, kept.check) == (
         "AVAXUSDT",

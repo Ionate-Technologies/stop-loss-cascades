@@ -108,6 +108,8 @@ class ListingConfig(_Model):
     symbol: str
     listed_on: date
     delisted_on: date | None = None
+    round_number_step: float | None = None
+    """Set for coins outside the main set, whose steps are under ``symbols``."""
 
 
 class AssetsConfig(_Model):
@@ -120,7 +122,18 @@ class AssetsConfig(_Model):
 
     @property
     def round_number_steps(self) -> dict[str, float]:
+        """Steps of the main assets."""
         return {s.symbol: s.round_number_step for s in self.symbols}
+
+    @property
+    def all_round_number_steps(self) -> dict[str, float]:
+        """Steps of the main assets and of the survivorship universe."""
+        extra = {
+            x.symbol: x.round_number_step
+            for x in self.survivorship_universe
+            if x.round_number_step is not None
+        }
+        return {**extra, **self.round_number_steps}
 
     def gap_rule_for(self, market: str, symbol: str) -> bool:
         """Whether a silence over 60 seconds excludes a day of this symbol."""
