@@ -445,25 +445,25 @@ def build_levels(
         typer.echo(f"{sym}: {table.height} levels ({summary})")
 
 
-def _excluded_days(store, market: str, config_dir: Path, first, last) -> dict[str, set]:
+def _excluded_days(
+    store, market: str, config_dir: Path, first, last, symbol: str | None = None
+) -> dict[str, set]:
     """Symbol -> days the quality checks exclude (or that are missing) in ``[first, last]``."""
     from stop_loss_cascades.config import load_assets
     from stop_loss_cascades.data import download as download_mod
     from stop_loss_cascades.data import pipeline, quality
 
-    rules = load_assets(config_dir).quality
+    assets = load_assets(config_dir)
     stats = pipeline.load_day_stats(store, download_mod.Market(market))
-    symbols = _market_symbols(market, None, config_dir)
-    results = quality.day_qualities(
-        stats,
-        {sym: (first, last) for sym in symbols},
-        gap_rule=rules.gap_rule.get(market, True),
-        keep_days={(k.symbol, k.date): (k.check, k.reason) for k in rules.keep_days},
-    )
-    excluded: dict[str, set] = {sym: set() for sym in symbols}
-    for result in results:
-        if result.excluded:
-            excluded[result.symbol].add(result.day)
+    excluded: dict[str, set] = {}
+    for sym in _market_symbols(market, symbol, config_dir):
+        results = quality.day_qualities(
+            stats,
+            {sym: (first, last)},
+            gap_rule=assets.gap_rule_for(market, sym),
+            keep_days={(k.symbol, k.date): (k.check, k.reason) for k in assets.quality.keep_days},
+        )
+        excluded[sym] = {r.day for r in results if r.excluded}
     return excluded
 
 
@@ -511,7 +511,9 @@ def detect_events(
     symbols = _market_symbols("um", symbol, config_dir)
     store = _open_store(work_dir, s3, config_dir)
     commit = parquet.current_commit()
-    excluded = _excluded_days(store, "um", config_dir, config.assets.window.data_start, last)
+    excluded = _excluded_days(
+        store, "um", config_dir, config.assets.window.data_start, last, symbol
+    )
 
     counts: dict[str, int] = {}
     for sym in symbols:
@@ -724,7 +726,9 @@ def backtest(
     settings = rule.scenarios(config.costs)
     store = _open_store(work_dir, s3, config_dir)
     commit = parquet.current_commit()
-    excluded = _excluded_days(store, "um", config_dir, config.assets.window.data_start, last)
+    excluded = _excluded_days(
+        store, "um", config_dir, config.assets.window.data_start, last, symbol
+    )
     for sym in _market_symbols("um", symbol, config_dir):
         began = time.monotonic()
         funding = pipeline.load_funding(store, sym)

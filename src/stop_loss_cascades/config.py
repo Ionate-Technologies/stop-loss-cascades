@@ -100,7 +100,7 @@ class KeepDayConfig(_Model):
 
 
 class QualityConfig(_Model):
-    gap_rule: dict[Literal["um", "cm"], bool]
+    gap_rule: dict[Literal["um", "cm", "supplementary"], bool]
     keep_days: tuple[KeepDayConfig, ...] = ()
 
 
@@ -121,6 +121,12 @@ class AssetsConfig(_Model):
     @property
     def round_number_steps(self) -> dict[str, float]:
         return {s.symbol: s.round_number_step for s in self.symbols}
+
+    def gap_rule_for(self, market: str, symbol: str) -> bool:
+        """Whether a silence over 60 seconds excludes a day of this symbol."""
+        main = symbol in self.round_number_steps
+        group = "supplementary" if market == "um" and not main else market
+        return self.quality.gap_rule.get(group, True)
 
 
 # --------------------------------------------------------------------------- levels
